@@ -1,104 +1,127 @@
-# ─────────────────────────────────────────────────────────────────────────────
+# ==============================================================================
 #  PluginPulse Companion
-#  Keep your other plugins up to date without touching their code.
+#  Keeps your other plugins up to date, without touching their code.
+# ==============================================================================
 #
-#  For each plugin you want managed, add an entry under "plugins:" below. The key
-#  must be the plugin's EXACT name as shown in /plugins. Give it ONE update source
-#  (modrinth, github, hangar, builtbybit, or jenkins) and a mode.
+#  Which part applies to you?
+#    * Setting it up for the first time: run /pluginpulse setup in game for the
+#      main choices, then fill in [Part 1] and [Part 2] below.
+#    * Just adding another plugin: go straight to [Part 2].
+#    * Want brand-new releases to wait a while first: see [Waiting].
 #
-#  After editing, run:  /pluginpulse reload
-# ─────────────────────────────────────────────────────────────────────────────
+#  After editing this file, run:  /pluginpulse reload
+#
+#  Admins need the permission pluginpulse.admin (ops have it) to use the command
+#  and to see update notices.
 
-plugins:
-  # ---- Examples (remove the '#' and adapt, or delete these) ----
-  #
-  # SomePlugin:
-  #   modrinth: some-project-slug   # the slug from its Modrinth URL
-  #   mode: notify                  # tell admins, don't download
-  #
-  # AnotherPlugin:
-  #   github: owner/repo            # its GitHub repository (uses Releases)
-  #   mode: download                # download + stage; applies on next restart
-  #   track: mc26                   # OPTIONAL: only take versions ending in "-mc26".
-  #                                 # Rarely needed, see match-server-version below.
-  #
-  # PrivatePlugin:
-  #   github: owner/private-repo    # a PRIVATE repo needs a token to read/download
-  #   github-token: "${GITHUB_TOKEN}"  # env-var reference (recommended), OR a literal
-  #                                    # PAT. Needs read-only Contents scope on the repo.
-  #   mode: auto-stage              # a private repo's notice link won't open for others, so use auto-stage
-  #
-  # HangarPlugin:
-  #   hangar: project-slug          # its Hangar project slug
-  #   mode: check-only              # silent: only /pluginpulse shows the result
-  #
-  # PremiumPlugin:                  # a plugin you bought on BuiltByBit
-  #   builtbybit: 12345             # the number at the end of its BuiltByBit address
-  #   builtbybit-token: "${BBB_TOKEN}"  # YOUR OWN BuiltByBit API key (make one at
-  #                                     # builtbybit.com/account/api). It works like a
-  #                                     # password, so keep it in an environment
-  #                                     # variable, as here, not in this file.
-  #   mode: notify                  # BuiltByBit doesn't allow automatic downloads:
-  #                                 # you're told about the update and get a link
-  #                                 # to download it yourself
-  #
-  # FastAsyncWorldEdit:             # a plugin that publishes CI snapshots on Jenkins
-  #   jenkins: https://ci.athion.net/job/FastAsyncWorldEdit/   # the JOB page URL
-  #   jenkins-artifact: "Paper"     # picks the right jar when a build ships several
-  #                                 # (regex, matched anywhere in the file name)
-  #   mode: notify
-  #   require-hash: false           # Jenkins publishes no checksums; without this,
-  #                                 # download/auto modes refuse the file
+# ==============================================================================
+# [Part 1] - About you
+# ==============================================================================
 
-# What "mode" means:
-#   off         : ignore this plugin
-#   check-only  : check silently; results shown only via /pluginpulse
-#   notify      : check + tell admins on join and in console; the notice has a
-#                  button to download + install in the background, no page visit
-#   download    : check + download + stage; the update applies on next restart
-#   auto-stage  : like download, but staged automatically as soon as it's found
+# A way to reach you, sent along when PluginPulse asks Modrinth and the other
+# sites for updates. Modrinth's rules require one. An email address or the
+# address of your website both work.
+user-agent-contact: "PASTE-YOUR-EMAIL-OR-WEBSITE-HERE"
 
-# Optional per-plugin keys:
-#   github-token: for a PRIVATE github repo. A ${ENV_VAR} reference (recommended)
-#                  or a literal PAT with read-only Contents scope on that repo.
-#   hot-reload  : true to install without a restart. Auto-refuses at runtime when
-#                  unsafe (Folia, other plugins depend on it, or it bundles a
-#                  native library such as the SQLite driver) and falls back to a
-#                  restart-install. Default false.
-#   match-server-version: true (the default) picks the download made for your
-#                  server's Minecraft version when the plugin publishes several,
-#                  for example one for 1.21 and one for 26.3. Works with modrinth
-#                  and hangar. Set false to always take the newest release.
-#   hold-new-updates and hold-new-updates-hours: the waiting time below, but
-#                  set for this one plugin only.
-#                  Handy to wait longer on a plugin that has broken your server
-#                  before, or not at all on one you trust.
+# What happens when an update is found, for every plugin below that doesn't
+# say otherwise with its own "mode:" line.
+#   check-only  : look for updates quietly; only /pluginpulse shows the result
+#   notify      : tell admins in chat when they join and in the console. The
+#                 message has a button to download and install it.
+#   auto-stage  : fetch every update on its own as soon as it is found
+#   off         : (only on a plugin's own line) leave that plugin alone
+# "download" from older versions of this file still works and means notify.
+# A fetched update is installed the next time the server restarts (or straight
+# away, for a plugin with hot-reload: true).
+default-mode: notify
 
-# Contact string sent with API requests. Modrinth's API rules require a way to
-# reach you (an email or a project/website URL).
-user-agent-contact: "you@example.com"
-
-# How often to check each plugin, in hours (minimum 1).
+# How often to look for updates, in hours (at least 1).
 check-interval-hours: 6
 
-# Give brand-new releases time to settle before touching them.
+# ==============================================================================
+# [Part 2] - The plugins to keep up to date
+# ==============================================================================
 #
-# Sometimes an author publishes an update that turns out to be broken and puts
-# out a fix a few hours later. With this switched on, PluginPulse ignores a
-# release until it has been publicly available for the number of hours below, so
-# those quick fix-ups land BEFORE your server takes the update, instead of you
-# installing the broken one and then waiting for the next check to fix it.
+# Add one entry per plugin under "plugins:". The name on the left must be the
+# plugin's name exactly as /plugins shows it. Give each one the place its
+# updates are published: modrinth, github, hangar, builtbybit or jenkins.
 #
-# false = take updates as soon as they appear (how PluginPulse has always worked)
-# true  = leave a release alone until it has been out for the hours below
+# Optional lines for an entry:
+#   mode: ...          this plugin's own choice from the list in [Part 1]
+#   hot-reload: true   install this plugin's updates without a restart. It is
+#                      refused, and the update waits for a restart instead, when
+#                      it isn't safe: on Folia, when other plugins depend on this
+#                      one, or when it carries its own database driver.
+#   match-server-version: false
+#                      by default, when a plugin publishes one download per
+#                      Minecraft version (say one for 1.21 and one for 26.3),
+#                      the one made for your server is picked. false takes the
+#                      newest download whatever it was made for.
+#   track: mc26        only take versions whose number ends in "-mc26". Rarely
+#                      needed; match-server-version usually does this for you.
+#   hold-new-updates and hold-new-updates-hours:
+#                      the waiting time from [Waiting], for this plugin only.
+
+plugins:
+  # ---- Examples (remove the '#' in front and adapt them, or delete them) ----
+  #
+  #   EssentialsX:
+  #     modrinth: essentialsx        # the last part of its Modrinth address
+  #
+  #   WorldGuard:
+  #     github: EngineHub/WorldGuard # its GitHub owner/repository (uses Releases)
+  #     mode: download
+  #
+  #   PrivatePlugin:
+  #     github: owner/private-repo   # a private repository needs a token
+  #     github-token: "${GITHUB_TOKEN}"  # read from the GITHUB_TOKEN environment
+  #                                      # variable (recommended), or paste the
+  #                                      # token itself here
+  #     mode: auto-stage
+  #
+  #   HangarPlugin:
+  #     hangar: Author/Project-Name  # its Hangar project
+  #     mode: check-only
+  #
+  #   PremiumPlugin:                 # a plugin you bought on BuiltByBit
+  #     builtbybit: 12345            # the number at the end of its BuiltByBit address
+  #     builtbybit-token: "${BBB_TOKEN}"  # YOUR OWN BuiltByBit API key (make one at
+  #                                       # builtbybit.com/account/api). It works like
+  #                                       # a password, so keep it in an environment
+  #                                       # variable, as here, not in this file.
+  #     mode: notify                 # BuiltByBit doesn't allow automatic downloads:
+  #                                  # you're told about the update and get a link
+  #                                  # to download it yourself
+  #
+  #   FastAsyncWorldEdit:            # a plugin that publishes test builds on Jenkins
+  #     jenkins: https://ci.athion.net/job/FastAsyncWorldEdit/   # the job page
+  #     jenkins-artifact: "Paper"    # picks the right file when a build has several
+  #     require-hash: false          # Jenkins publishes no checksums, so without
+  #                                  # this the download is refused
+
+# ==============================================================================
+# [Waiting] - Let brand-new releases settle first
+# ==============================================================================
 #
-# It applies to everything PluginPulse does on its own: the notices to admins,
-# the downloads and the automatic installs. You are never locked out, running
-# the download command yourself installs the new version straight away, and
-# /pluginpulse tells you when a release is being waited out and how much longer.
+# Sometimes an update turns out to be broken and a fix follows a few hours
+# later. With this on, PluginPulse leaves a release alone until it has been out
+# for the hours below, so the fix usually lands before your server takes it.
+#
+# false = take updates as soon as they appear
+# true  = wait the hours below first
+#
+# It covers the notices, the downloads and the automatic installs. Running
+# /pluginpulse download yourself always fetches it straight away, and
+# /pluginpulse tells you when a release is being waited out.
 hold-new-updates: false
 
-# How long a release has to have been out before PluginPulse will take it, in
-# hours (minimum 1). Only used when hold-new-updates is true. 18 hours means a
-# release published in the evening is taken the following afternoon.
+# 18 hours means a release published in the evening is taken the next afternoon.
 hold-new-updates-hours: 18
+
+# ==============================================================================
+# [Advanced]
+# ==============================================================================
+
+# When an admin joins, remind them (at most three times, a week apart) that
+# /pluginpulse setup exists, until they open it once. false = never remind.
+setup-reminder: true

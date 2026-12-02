@@ -28,3 +28,10 @@
 -dontnote org.bukkit.**
 -dontnote io.papermc.**
 -dontnote jdk.internal.**
+# Paper 1.21.7 is read after 1.21.1 for the setup screens, so most classes are there twice.
+-dontnote net.kyori.**
+-dontnote com.destroystokyo.**
+-dontnote com.google.**
+-dontnote net.md_5.**
+-dontnote org.jetbrains.**
+-dontnote org.jspecify.**

@@ -10,7 +10,17 @@ import io.github.darkstarworks.pluginpulse.platform.SchedulerAdapter;
 import io.github.darkstarworks.pluginpulse.source.UpdateSource;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
+import io.github.darkstarworks.ppcompanion.setup.Delay;
+import io.github.darkstarworks.ppcompanion.setup.SetupCommand;
+import io.github.darkstarworks.ppcompanion.setup.SetupController;
+import io.github.darkstarworks.ppcompanion.setup.SetupReminderService;
+import io.github.darkstarworks.ppcompanion.setup.SetupState;
+import io.github.darkstarworks.ppcompanion.setup.SetupTexts;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.server.PluginEnableEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -31,75 +41,167 @@ import java.util.Map;
  * touches a target's internals, only its jar (via PluginPulse's normal
  * update-folder staging) and Bukkit's plugin manager.</p>
  */
-public final class CompanionPlugin extends JavaPlugin {
+public final class CompanionPlugin extends JavaPlugin implements Listener {
 
     private static final List<String> ACTIONS =
-            List.of("list", "check", "download", "apply", "ignore", "unignore", "restore", "reload");
+            List.of("list", "check", "download", "apply", "ignore", "unignore", "restore", "reload", "setup");
 
     /** Immutable snapshots swapped on start/reload/stop so Folia and async reads never race. */
     private volatile Map<String, Updater> updaters = Map.of();
     private volatile Map<String, UpdateSubcommand> subcommands = Map.of();
     private volatile Map<String, String> skipped = Map.of();
+    /** The plugin instance each updater was built for; a hot reload replaces it. */
+    private volatile Map<String, Plugin> targets = Map.of();
+
+    private SchedulerAdapter scheduler;
+    private SetupCommand setupCommand;
+    private SchedulerAdapter.TaskHandle pendingRestart;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        scheduler = SchedulerAdapter.create(this);
         getLogger().info(ServerSupport.detect().startupLine());
+
+        SetupState setupState = new SetupState(getDataFolder());
+        SetupTexts setupTexts = SetupTexts.load(getClassLoader());
+        SetupController controller = new SetupController(this, setupState, this::restartSoon);
+        setupCommand = new SetupCommand(this, controller, setupTexts, scheduler);
+        getServer().getPluginManager().registerEvents(
+                new SetupReminderService(this, setupState, setupTexts, scheduler), this);
+        getServer().getPluginManager().registerEvents(this, this);
+
         // Each target's updater registers tasks and a listener in the target's
         // name, which the server refuses until that target is enabled. Plugins
         // enable in an order we don't control, so wait for the first tick, by
         // which time every plugin has had its turn.
-        SchedulerAdapter.create(this).runGlobal(this::startAll);
+        scheduler.runGlobal(this::startAll);
+    }
+
+    /**
+     * A managed plugin that comes back as a new instance (a hot reload, or a plugin manager
+     * reloading it) took its old updater's tasks with it, and that updater still reports the
+     * old version. Build a fresh one for it once the reload has finished.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPluginEnable(PluginEnableEvent event) {
+        Plugin enabled = event.getPlugin();
+        for (Map.Entry<String, Plugin> entry : targets.entrySet()) {
+            if (entry.getKey().equalsIgnoreCase(enabled.getName()) && entry.getValue() != enabled) {
+                String name = entry.getKey();
+                scheduler.runGlobal(() -> restartTarget(name));
+                return;
+            }
+        }
+    }
+
+    private synchronized void restartTarget(String name) {
+        ConfigurationSection entry = getConfig().getConfigurationSection("plugins." + name);
+        Updater old = updaters.get(name);
+        if (old != null) old.shutdown();
+        Map<String, Updater> newUpdaters = new LinkedHashMap<>(updaters);
+        Map<String, UpdateSubcommand> newSubcommands = new LinkedHashMap<>(subcommands);
+        Map<String, String> newSkipped = new LinkedHashMap<>(skipped);
+        Map<String, Plugin> newTargets = new LinkedHashMap<>(targets);
+        newUpdaters.remove(name);
+        newSubcommands.remove(name);
+        newSkipped.remove(name);
+        newTargets.remove(name);
+        if (entry == null) {
+            newSkipped.put(name, "malformed config entry");
+        } else {
+            startTarget(name, entry, defaults(), newUpdaters, newSubcommands, newSkipped, newTargets);
+        }
+        this.updaters = Collections.unmodifiableMap(inConfigOrder(newUpdaters));
+        this.subcommands = Collections.unmodifiableMap(inConfigOrder(newSubcommands));
+        this.skipped = Collections.unmodifiableMap(inConfigOrder(newSkipped));
+        this.targets = Collections.unmodifiableMap(inConfigOrder(newTargets));
+    }
+
+    /** The same entries in the order config.yml lists them, so /pluginpulse keeps its order. */
+    private <V> Map<String, V> inConfigOrder(Map<String, V> map) {
+        Map<String, V> ordered = new LinkedHashMap<>();
+        ConfigurationSection plugins = getConfig().getConfigurationSection("plugins");
+        if (plugins != null) {
+            for (String key : plugins.getKeys(false)) {
+                if (map.containsKey(key)) ordered.put(key, map.get(key));
+            }
+        }
+        map.forEach(ordered::putIfAbsent);
+        return ordered;
+    }
+
+    /** Put settings changed by the setup tour to work, a few seconds after the last change. */
+    private synchronized void restartSoon() {
+        if (pendingRestart != null) pendingRestart.cancel();
+        pendingRestart = Delay.run(scheduler, 100L, () -> scheduler.runGlobal(() -> {
+            synchronized (this) {
+                pendingRestart = null;
+                stopAll();
+                startAll();
+            }
+        }));
+    }
+
+    private Defaults defaults() {
+        return new Defaults(
+                contact(getConfig().getString("user-agent-contact", "")),
+                Math.max(1L, getConfig().getLong("check-interval-hours", 6L)),
+                getConfig().getBoolean("hold-new-updates", false),
+                Math.max(1L, getConfig().getLong("hold-new-updates-hours", 18L)),
+                getConfig().getString("default-mode", "notify"));
     }
 
     private synchronized void startAll() {
-        String contact = contact(getConfig().getString("user-agent-contact", ""));
-        long intervalHours = Math.max(1L, getConfig().getLong("check-interval-hours", 6L));
-        // Server-wide settle-in wait; each entry may override both keys.
-        boolean holdNew = getConfig().getBoolean("hold-new-updates", false);
-        long holdHours = Math.max(1L, getConfig().getLong("hold-new-updates-hours", 18L));
-
         Map<String, Updater> newUpdaters = new LinkedHashMap<>();
         Map<String, UpdateSubcommand> newSubcommands = new LinkedHashMap<>();
         Map<String, String> newSkipped = new LinkedHashMap<>();
+        Map<String, Plugin> newTargets = new LinkedHashMap<>();
 
         ConfigurationSection plugins = getConfig().getConfigurationSection("plugins");
         if (plugins == null || plugins.getKeys(false).isEmpty()) {
             this.updaters = Map.of();
             this.subcommands = Map.of();
             this.skipped = Map.of();
+            this.targets = Map.of();
             getLogger().info("No plugins configured yet: edit config.yml and run /pluginpulse reload.");
             return;
         }
-        Defaults defaults = new Defaults(contact, intervalHours, holdNew, holdHours);
+        Defaults defaults = defaults();
         for (String name : plugins.getKeys(false)) {
             ConfigurationSection entry = plugins.getConfigurationSection(name);
             if (entry == null) {
                 newSkipped.put(name, "malformed config entry");
                 continue;
             }
-            startTarget(name, entry, defaults, newUpdaters, newSubcommands, newSkipped);
+            startTarget(name, entry, defaults, newUpdaters, newSubcommands, newSkipped, newTargets);
         }
         this.updaters = Collections.unmodifiableMap(newUpdaters);
         this.subcommands = Collections.unmodifiableMap(newSubcommands);
         this.skipped = Collections.unmodifiableMap(newSkipped);
+        this.targets = Collections.unmodifiableMap(newTargets);
         getLogger().info("Managing " + newUpdaters.size() + " plugin(s); "
                 + newSkipped.size() + " skipped.");
     }
 
     @Override
     public void onDisable() {
+        synchronized (this) {
+            if (pendingRestart != null) pendingRestart.cancel();
+            pendingRestart = null;
+        }
         stopAll();
     }
 
     /** The top-level config values every entry starts from before its own overrides. */
-    private record Defaults(String contact, long intervalHours, boolean holdNew, long holdHours) {
+    private record Defaults(String contact, long intervalHours, boolean holdNew, long holdHours, String mode) {
     }
 
     private void startTarget(String name, ConfigurationSection entry, Defaults defaults,
                              Map<String, Updater> newUpdaters,
                              Map<String, UpdateSubcommand> newSubcommands,
-                             Map<String, String> newSkipped) {
+                             Map<String, String> newSkipped,
+                             Map<String, Plugin> newTargets) {
         Plugin target = getServer().getPluginManager().getPlugin(name);
         if (target == null) {
             newSkipped.put(name, "not installed");
@@ -121,7 +223,7 @@ public final class CompanionPlugin extends JavaPlugin {
             return;
         }
 
-        UpdateMode mode = parseMode(entry.getString("mode", "notify"));
+        UpdateMode mode = parseMode(entry.getString("mode", defaults.mode()));
         if (mode == null) {
             newSkipped.put(name, "mode: off");
             return;
@@ -156,6 +258,11 @@ public final class CompanionPlugin extends JavaPlugin {
                                 + " <click:run_command:'/pluginpulse ignore " + safeName + " <latest>'>"
                                 + "<hover:show_text:'<gray>Hide notifications for this version'>"
                                 + "<gray>[Ignore]</gray></hover></click>");
+                builder.message(UpdateNotifier.KEY_STAGED_RELOAD,
+                        "<prefix> <green>Update <latest> downloaded.</green> "
+                                + "<click:run_command:'/pluginpulse apply " + safeName + "'>"
+                                + "<hover:show_text:'<gray>Install it now, no restart needed'>"
+                                + "<aqua>[Install Now]</aqua></hover></click>");
             }
             // First declared source primary, rest fallbacks.
             builder.source(sources.get(0));
@@ -179,6 +286,7 @@ public final class CompanionPlugin extends JavaPlugin {
             updater.start();
             newUpdaters.put(name, updater);
             newSubcommands.put(name, new UpdateSubcommand(updater));
+            newTargets.put(name, jp);
         } catch (Exception e) {
             newSkipped.put(name, "failed to start: " + e.getMessage());
             getLogger().warning("Could not manage " + name + ": " + e.getMessage());
@@ -190,6 +298,7 @@ public final class CompanionPlugin extends JavaPlugin {
         this.updaters = Map.of();
         this.subcommands = Map.of();
         this.skipped = Map.of();
+        this.targets = Map.of();
         current.values().forEach(Updater::shutdown);
     }
 
@@ -197,6 +306,10 @@ public final class CompanionPlugin extends JavaPlugin {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length > 0 && args[0].equalsIgnoreCase("setup")) {
+            setupCommand.execute(sender, java.util.Arrays.copyOfRange(args, 1, args.length));
+            return true;
+        }
         if (!sender.hasPermission("pluginpulse.admin")) {
             sender.sendMessage("You don't have permission to manage updates.");
             return true;
@@ -216,7 +329,7 @@ public final class CompanionPlugin extends JavaPlugin {
             case "check", "download", "install", "restore", "apply" -> dispatch(sender, action, args);
             case "ignore", "unignore" -> dispatchVersionAction(sender, action, label, args);
             default -> sender.sendMessage("Usage: /" + label
-                    + " [list|check|download|apply|ignore|unignore|restore|reload] [plugin|all]");
+                    + " [list|check|download|apply|ignore|unignore|restore|reload|setup] [plugin|all]");
         }
         return true;
     }

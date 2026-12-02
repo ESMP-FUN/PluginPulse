@@ -2,10 +2,16 @@
 
 ## [Unreleased]
 
+### Added
+- **A setup tour.** Join as an admin and run `/pluginpulse setup`: four questions about what happens when an update comes out, how often to look and whether brand-new releases should wait a while. Every answer works straight away. It opens in a window on Paper 1.21.7 and newer and in chat elsewhere. Admins get a short reminder when they join, at most three times, until they open it once (`setup-reminder: false` turns it off). New permission `pluginpulse.setup`, which operators and `pluginpulse.admin` have.
+- **`default-mode` in `config.yml`**, the mode for every plugin that doesn't set its own. Existing entries keep their own `mode:` lines.
+
 ### Fixed
+- **After a plugin was updated without a restart, `/pluginpulse` still showed the old version, and that plugin was no longer checked until `/pluginpulse reload`.** The companion now starts afresh for that plugin once it is back.
 - **A downloaded update offers [Install Now] in the companion when the plugin can be swapped without a restart.** The message used to say "restart the server" even for a plugin set to `hot-reload: true`. The button runs `/pluginpulse apply <plugin>`.
 
 ### Changed
+- **The companion's `config.yml` is arranged in parts** ("About you", "The plugins", "Waiting", "Advanced"), like the Velocity one. Existing files keep working as they are.
 - **Two downloads, for every version.** One jar for every regular Minecraft server (Paper, Purpur, Folia and Spigot, 1.20.5 to 26.x, ready for 26.4) and one for Velocity proxies. There are no per-version downloads or update tracks for PluginPulse itself.
 
 ## [0.11.0] - 2026-11-23

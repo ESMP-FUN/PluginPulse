@@ -1,0 +1,64 @@
+# The wording of /pluginpulse setup. Lines use MiniMessage colours, like <gray> and <white>.
+
+intro: |
+  <aqua>PluginPulse setup
+  <gray>Four questions about how your plugins are kept up to date. Every answer counts straight away.
+  <gray>Click an answer, or Skip to keep the setting as it is.
+complete: |
+  <green>That's everything. Your answers are saved in config.yml.
+  <gray>Last step: list the plugins to keep up to date in plugins/PluginPulseCompanion/config.yml, then type <white>/pluginpulse reload</white>.
+  <gray>Run <white>/pluginpulse setup</white> again at any time to change your answers.
+reminder: |
+  <aqua>[PluginPulse] <gray>Want to set up how your plugins are kept up to date? <click:run_command:'/pluginpulse setup'><hover:show_text:'<gray>Start the setup'><green>[Start the setup]</green></hover></click>
+  <dark_gray>This reminder can be turned off with setup-reminder in config.yml.
+reminder-resume: |
+  <aqua>[PluginPulse] <gray>You started the setup but didn't finish it. <click:run_command:'/pluginpulse setup continue'><hover:show_text:'<gray>Carry on where you stopped'><green>[Carry on]</green></hover></click>
+usage: "<gray>Type <white>/pluginpulse setup</white> to start, or <white>/pluginpulse setup continue</white> to carry on where you paused."
+missing-option: "<red>Pick one of the answers by clicking it."
+invalid-step: "<red>That question is no longer there. Type <white>/pluginpulse setup</white> to start again."
+paused: "<yellow>Setup paused. Type <white>/pluginpulse setup continue</white> to carry on later."
+stopped: "<gray>Setup stopped. Your answers so far are saved."
+no-permission: "<red>You need the pluginpulse.setup permission for this."
+player-only: "<red>The setup runs in game. Join the server and type <white>/pluginpulse setup</white>."
+
+steps:
+  default-mode:
+    title: "What to do when an update comes out"
+    desc: |
+      This is what happens for every plugin you list, unless you give one its own choice later.
+      Tell me: admins get a message when they join, with a button to install it. Nothing is downloaded until someone clicks.
+      Download by itself: every update is fetched as soon as it is found and installed at the next restart.
+      Only when I ask: nothing is said. Only /pluginpulse shows what is new.
+    options:
+      notify: "Tell me"
+      auto-stage: "Download by itself"
+      check-only: "Only when I ask"
+  check-interval:
+    title: "How often to look for updates"
+    desc: |
+      PluginPulse asks each plugin's download page for news this often.
+      Every 6 hours suits most servers. Looking more often finds updates sooner but asks the download sites more.
+    options:
+      "1": "Every hour"
+      "3": "Every 3 hours"
+      "6": "Every 6 hours"
+      "12": "Every 12 hours"
+      "24": "Once a day"
+  hold-new-updates:
+    title: "Let brand-new releases settle first"
+    desc: |
+      Sometimes an update turns out to be broken, and the author puts out a fix a few hours later.
+      On: a release is left alone until it has been out for a while (the next question), so the fix usually comes first.
+      Off: updates are taken as soon as they appear.
+      You can always install one straight away yourself with /pluginpulse download.
+  hold-hours:
+    title: "How long a new release has to wait"
+    desc: |
+      Only used when the waiting from the last question is on.
+      18 hours means a release published in the evening is taken the next afternoon.
+    options:
+      "6": "6 hours"
+      "12": "12 hours"
+      "18": "18 hours"
+      "24": "A day"
+      "48": "2 days"

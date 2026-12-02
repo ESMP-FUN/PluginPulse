@@ -1,3 +1,4 @@
+import org.gradle.api.attributes.java.TargetJvmVersion
 import proguard.gradle.ProGuardTask
 
 // Companion updater plugin: a standalone Paper/Spigot plugin that runs
@@ -32,6 +33,24 @@ dependencies {
     implementation(project(":pluginpulse-hotreload"))
 }
 
+// The setup tour's Dialog screens need Paper 1.21.7 or newer, so they compile on
+// their own against that API (or the -PcheckApi one) and are only created, by
+// name, on a server that has the Dialog API. Everything else stays on 1.21.1.
+val checkApi = findProperty("checkApi") as String?
+val dialogApi = if (checkApi != null && !checkApi.startsWith("1.")) checkApi else "1.21.7-R0.1-SNAPSHOT"
+val dialog: SourceSet = sourceSets.create("dialog") {
+    compileClasspath += sourceSets.main.get().output
+}
+dependencies {
+    "dialogCompileOnly"("io.papermc.paper:paper-api:$dialogApi")
+    "dialogCompileOnly"(project(":pluginpulse-core"))
+}
+if (dialogApi != "1.21.7-R0.1-SNAPSHOT") {
+    configurations.named("dialogCompileClasspath") {
+        attributes { attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25) }
+    }
+}
+
 // Its own root package is io.github.darkstarworks.ppcompanion, so relocating the
 // core's io.github.darkstarworks.pluginpulse.* under it can't clobber our own
 // classes (no shared prefix).
@@ -47,6 +66,7 @@ tasks.shadowJar {
     archiveClassifier.set("full")
     destinationDirectory.set(layout.buildDirectory.dir("shadow"))
     from(rootProject.file("SOURCE-AVAILABLE.txt"))
+    from(dialog.output)
     relocate("io.github.darkstarworks.pluginpulse", relocated)
     exclude("META-INF/maven/**", "META-INF/versions/**", "module-info.class")
 }
@@ -56,10 +76,13 @@ tasks.shadowJar {
 // Spigot refuses to load that class.
 val proguardSpigot: Configuration = configurations.create("proguardSpigot")
 val proguardPaper: Configuration = configurations.create("proguardPaper")
+// Only for the Dialog classes the setup screens use; read after 1.21.1.
+val proguardDialog: Configuration = configurations.create("proguardDialog")
 
 dependencies {
     proguardSpigot("org.spigotmc:spigot-api:1.21.11-R0.1-SNAPSHOT") { isTransitive = false }
     proguardPaper("io.papermc.paper:paper-api:1.21.1-R0.1-SNAPSHOT")
+    proguardDialog("io.papermc.paper:paper-api:1.21.7-R0.1-SNAPSHOT") { isTransitive = false }
 }
 
 val shippedJar = layout.buildDirectory.file("libs/${project.name}-$version.jar")
@@ -77,6 +100,7 @@ val proguardJar = tasks.register<ProGuardTask>("proguardJar") {
         .forEach { m -> libraryjars(jmods.map { it.file("$m.jmod") }) }
     libraryjars(proguardSpigot)
     libraryjars(proguardPaper)
+    libraryjars(proguardDialog)
 }
 
 tasks.assemble {

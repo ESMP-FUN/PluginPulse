@@ -9,10 +9,15 @@ folia-supported: true
 commands:
   pluginpulse:
     description: Manage updates for the plugins listed in config.yml.
-    usage: /pluginpulse [list|check|download|apply|ignore|unignore|restore|reload] [plugin|all]
+    usage: /pluginpulse [list|check|download|apply|ignore|unignore|restore|reload|setup] [plugin|all]
     aliases: [ppc, pulse]
     permission: pluginpulse.admin
 permissions:
   pluginpulse.admin:
     description: Manage PluginPulse Companion and see update notices.
+    default: op
+    children:
+      pluginpulse.setup: true
+  pluginpulse.setup:
+    description: Run the setup tour (/pluginpulse setup) and get its reminder on join.
     default: op
