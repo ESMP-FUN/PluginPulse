@@ -43,6 +43,8 @@ public final class NoticeTemplates {
     private final String prefix;
     private final String commandRoot;
     private final Map<String, String> messages;
+    /** The host gave its own install-now notice, which names its own command. */
+    private final boolean customStagedReload;
 
     /**
      * @param platformDefaults replaces built-in defaults for one platform (the
@@ -55,6 +57,7 @@ public final class NoticeTemplates {
         this.messages = new HashMap<>(DEFAULTS);
         this.messages.putAll(platformDefaults);
         this.messages.putAll(overrides);
+        this.customStagedReload = overrides.containsKey(KEY_STAGED_RELOAD);
     }
 
     public String prefix() {
@@ -85,7 +88,7 @@ public final class NoticeTemplates {
 
     /** Key of the post-download notice: the no-restart one only when it can be run. */
     public String stagedKey(boolean canReload) {
-        return canReload && hasCommandRoot() ? KEY_STAGED_RELOAD : KEY_STAGED_RESTART;
+        return canReload && (hasCommandRoot() || customStagedReload) ? KEY_STAGED_RELOAD : KEY_STAGED_RESTART;
     }
 
     private String render(String current, UpdateInfo info, String template) {
@@ -119,7 +122,8 @@ public final class NoticeTemplates {
     public String plainStaged(UpdateInfo info, boolean canReload) {
         String key = stagedKey(canReload);
         String text = stripTags(render(key, "", info)).replace(" [Install Now]", "");
-        return KEY_STAGED_RELOAD.equals(key) ? text + " Run '" + commandRoot + " update apply' to install it now." : text;
+        return KEY_STAGED_RELOAD.equals(key) && hasCommandRoot()
+                ? text + " Run '" + commandRoot + " update apply' to install it now." : text;
     }
 
     public static String pageUrl(UpdateInfo info) {

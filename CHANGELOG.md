@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- **A downloaded update offers [Install Now] in the companion when the plugin can be swapped without a restart.** The message used to say "restart the server" even for a plugin set to `hot-reload: true`. The button runs `/pluginpulse apply <plugin>`.
+
+### Changed
+- **Two downloads, for every version.** One jar for every regular Minecraft server (Paper, Purpur, Folia and Spigot, 1.20.5 to 26.x, ready for 26.4) and one for Velocity proxies. There are no per-version downloads or update tracks for PluginPulse itself.
+
 ## [0.11.0] - 2026-11-23
 
 ### Added

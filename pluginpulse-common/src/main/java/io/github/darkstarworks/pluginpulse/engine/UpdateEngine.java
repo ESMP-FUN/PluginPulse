@@ -439,7 +439,7 @@ public abstract class UpdateEngine<S> {
 
     private String applyHint() {
         return canHotReloadNow()
-                ? "apply it now with " + (commandRoot != null ? commandRoot + " update apply" : "the update apply command")
+                ? "apply it now with " + (commandRoot != null ? commandRoot + " update apply" : "the apply command")
                 : restartPhrase() + " to apply it";
     }
 

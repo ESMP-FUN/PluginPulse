@@ -41,7 +41,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-      # Add new Minecraft versions to MC_VERSIONS.
+      # Add new Minecraft versions to MC_VERSIONS. Both jars list them all; there is no
+      # per-version upload any more.
+      # TODO(26.4): add 26.4 once Modrinth lists it and Paper 26.4 has passed the boot check.
       - name: Upload to Modrinth
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
