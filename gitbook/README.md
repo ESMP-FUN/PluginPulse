@@ -1,29 +1,42 @@
 # PluginPulse
 
-Keep your Minecraft server plugins up to date. PluginPulse checks where each plugin publishes its releases, tells you when a new version is out, and can download it for you, safely, so it is swapped in the next time the server restarts.
+PluginPulse keeps your server's plugins up to date. It looks at the page where
+each plugin publishes its releases, tells you when a new version is out, and
+installs it for you when you say so.
 
-## Which of these are you?
+<figure><img src=".gitbook/assets/update-notice.png" alt="Chat: [HomesPlus] You are using version 1.0, latest version is 1.1, with Download Latest Version, Download &amp; Install and Ignore buttons"><figcaption></figcaption></figure>
 
-There are three ways to use it. Pick the one that fits you and follow only that guide; each one starts from zero.
+## Which part is for you?
 
-| You... | Use | Guide |
-|---|---|---|
-| **run a server** and just want your installed plugins kept up to date | the companion plugin | [Companion plugin](companion-plugin.md) |
-| **have a plugin jar** you can't or won't rebuild | the browser tool | [Browser tool](web-tool.md) |
-| **build your own plugin** and want it to update itself | the library | [Shade the library](adopting-the-library.md) |
-
-New to a word? See the [glossary](glossary.md). Not sure where a plugin's updates come from? See [finding your update source](update-sources.md).
+| You... | Read |
+| --- | --- |
+| **run a server** (Paper, Spigot, Folia, Purpur) and want your plugins kept up to date | [Start here](getting-started/install.md), the whole tutorial in order |
+| **run a Velocity proxy** in front of your servers | [Install it](getting-started/install.md), then [On a Velocity proxy](guides/velocity.md) |
+| **have a plugin jar** you can't rebuild and want it to update itself | [Browser tool](web-tool.md) |
+| **write plugins** and want yours to update itself | [Shade the library](adopting-the-library.md) |
 
 ## What it does for you
 
-* **Checks several places**: Modrinth, GitHub Releases, Hangar, Jenkins, or a plugin author's own update file, with backups if the first one is down.
-* **Tells the right people**: a message in the console and in-game for staff when an update is out, with buttons to click.
-* **Installs safely**: every download is checked against the fingerprint the author published, your current jar is backed up first, and nothing changes until you restart. One command puts the previous version back.
-* **Waits out bad releases if you want**: it can leave a brand-new release alone for a few hours, so an author's quick fix lands first.
-* **Runs on Paper, Spigot and Folia**, 1.20.5 and newer, Java 21 or newer, and on **Velocity proxies** 3.4 to 4.3 with a companion of its own.
+* **Looks in the right place.** Modrinth, GitHub, Hangar, BuiltByBit and
+  Jenkins, with a second place to try if the first one is down.
+* **Tells your staff.** A message when an admin joins, with a button that
+  downloads and installs the update.
+* **Installs safely.** The download is checked against the fingerprint the
+  author published, your current jar is backed up first, and one command
+  puts the old version back.
+* **No restart where it is safe.** A plugin you allow can be swapped while the
+  server runs. Everything else is installed at the next restart.
+* **Waits out bad releases if you want.** A brand-new release can be left alone
+  for a few hours, so an author's quick fix lands first.
 
-## Links
+## Two downloads
 
-* [Browser tool](https://esmp-fun.github.io/PluginPulse/)
-* [Downloads](https://github.com/ESMP-FUN/PluginPulse/releases)
-* [Source code](https://github.com/ESMP-FUN/PluginPulse)
+| Download | For |
+| --- | --- |
+| `pluginpulse-companion-<version>.jar` | Every regular Minecraft server: Paper, Purpur, Folia and Spigot, Minecraft 1.20.5 up to 26.x, one file for all of them |
+| `pluginpulse-companion-velocity-<version>.jar` | Velocity proxies, version 3.4 to 4.3 |
+
+Both are on [Modrinth](https://modrinth.com/plugin/pluginpulse) and the
+[GitHub releases page](https://github.com/ESMP-FUN/PluginPulse/releases).
+
+Next: [Install it](getting-started/install.md).

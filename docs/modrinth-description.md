@@ -24,12 +24,17 @@ tells you when one is out, and can install it for you.
 
 ---
 
+![An update notice in chat, with Download Latest Version, Download & Install and Ignore buttons](https://raw.githubusercontent.com/ESMP-FUN/PluginPulse/master/gitbook/.gitbook/assets/update-notice.png)
+
 <details>
 <summary><b>Setup</b></summary>
 
 1. Drop the jar into `plugins/` and start the server
-2. List the plugins you want kept up to date in `plugins/PluginPulseCompanion/config.yml`
-3. Run `/pluginpulse reload`
+2. Join as an admin and run `/pluginpulse setup`: four questions in a menu, every answer works straight away
+3. List the plugins you want kept up to date in `plugins/PluginPulseCompanion/config.yml`
+4. Run `/pluginpulse reload`
+
+![The setup tour: What to do when an update comes out](https://raw.githubusercontent.com/ESMP-FUN/PluginPulse/master/gitbook/.gitbook/assets/tour-default-mode.png)
 
 ```yaml
 plugins:
@@ -52,7 +57,8 @@ The plugins you list don't need to know PluginPulse exists.
 
 **Tells you**
 - A notice in the console and in game for anyone with `pluginpulse.admin`
-- Click the notice to open the download page, or run `/pluginpulse download` to install it
+- Click the notice to open the download page, or click Download & Install
+- Plugins you allow can be swapped without a restart, where it is safe
 
 **Installs, only if you let it**
 - Each plugin gets its own mode, from "just tell me" to fully automatic
@@ -72,7 +78,7 @@ The plugins you list don't need to know PluginPulse exists.
 |---|---|
 | **Server software** | Paper, Folia, Spigot, or a Paper fork like Purpur |
 | **Proxy** | Velocity 3.4 to 4.3, with the download that has `velocity` in its name |
-| **Minecraft** | 1.20.5 to 1.21.x and 26.x (including 26.3), all with the same download |
+| **Minecraft** | 1.20.5 to 1.21.x and 26.x (including 26.3), all with the same download. Ready for 26.4 |
 | **Java** | 21+ for 1.21.x, 25+ for 26.x |
 | **Anything else** | Nothing. No dependencies |
 
@@ -116,9 +122,8 @@ Also works as `/ppc` or `/pulse`.
 |---|---|
 | `off` | Nothing, this plugin is ignored |
 | `check-only` | Nothing, until you run `/pluginpulse` |
-| `notify` (default) | You're told in the console and when you join. Nothing is downloaded |
-| `download` | It's downloaded and checked, ready for your next restart |
-| `auto-stage` | Same as `download`, as soon as the update is found |
+| `notify` (default) | You're told in the console and when you join, with a button to install it. Nothing is downloaded until someone clicks |
+| `auto-stage` | It's downloaded and checked as soon as it is found, ready for your next restart |
 
 </details>
 

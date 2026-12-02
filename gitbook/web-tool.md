@@ -34,7 +34,7 @@ The tool adds PluginPulse to an existing plugin jar and hands you a new jar. It 
 
   * `notify`: tells admins when an update exists; the notice has a **[Download & Install]** button so they can pull it in the background without visiting a page.
   * `check-only`: silent; the result shows only via the command.
-  * `download`: downloads and stages the update; it applies when you restart.
+  * `download`: the same as `notify`, kept for older setups. The download starts when an admin clicks the button or runs the download command.
   * `auto-stage`: downloads automatically as soon as an update appears (and, with hot-reload on a safe server, applies it with no restart).
 
 **Jenkins note:** CI builds are dev snapshots and Jenkins publishes no checksums. If you pick `download` or `auto-stage` with a Jenkins source, the tool writes `require-hash: false` into the generated config so staging accepts the unverified artifact, otherwise CI updates would be notify-only.

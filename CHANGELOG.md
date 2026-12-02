@@ -4,10 +4,12 @@
 
 ### Added
 - **A setup tour.** Join as an admin and run `/pluginpulse setup`: four questions about what happens when an update comes out, how often to look and whether brand-new releases should wait a while. Every answer works straight away. It opens in a window on Paper 1.21.7 and newer and in chat elsewhere. Admins get a short reminder when they join, at most three times, until they open it once (`setup-reminder: false` turns it off). New permission `pluginpulse.setup`, which operators and `pluginpulse.admin` have.
+- **A step-by-step tutorial with pictures** for server owners, from install to undoing a bad update, plus a page for Velocity proxies.
 - **`default-mode` in `config.yml`**, the mode for every plugin that doesn't set its own. Existing entries keep their own `mode:` lines.
 
 ### Fixed
 - **After a plugin was updated without a restart, `/pluginpulse` still showed the old version, and that plugin was no longer checked until `/pluginpulse reload`.** The companion now starts afresh for that plugin once it is back.
+- **The guides and store pages no longer say `mode: download` downloads updates by itself.** It never did: it works like `notify`, where an admin's click starts the download. `auto-stage` is the mode that downloads by itself.
 - **A downloaded update offers [Install Now] in the companion when the plugin can be swapped without a restart.** The message used to say "restart the server" even for a plugin set to `hot-reload: true`. The button runs `/pluginpulse apply <plugin>`.
 
 ### Changed

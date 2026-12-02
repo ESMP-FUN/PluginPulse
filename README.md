@@ -10,6 +10,16 @@ Keep Minecraft server plugins up to date, three ways, depending on who you are.
 | **run a server** and just want your installed plugins updated | the companion plugin | **[Companion plugin](https://esmp-fun.gitbook.io/plugins/pluginpulse/guides/companion-plugin)** |
 | **have a jar** you can't or won't rebuild | the browser tool | **[Web tool](https://esmp-fun.gitbook.io/plugins/pluginpulse/guides/web-tool)** |
 
+![An update notice in chat, with Download Latest Version, Download & Install and Ignore buttons](gitbook/.gitbook/assets/update-notice.png)
+
+**Server owners:** there are two downloads. `pluginpulse-companion-<version>.jar`
+runs on every regular server (Paper, Purpur, Folia and Spigot, Minecraft 1.20.5
+up to 26.x, ready for 26.4); `pluginpulse-companion-velocity-<version>.jar` is
+for Velocity proxies. Join as an admin and run `/pluginpulse setup` for a short
+tour of the main choices, then list your plugins in `config.yml`. The
+[step-by-step tutorial](https://esmp-fun.gitbook.io/plugins/pluginpulse) has
+pictures of every step.
+
 Each guide stands alone and assumes no prior knowledge. Follow only *yours*.
 New to a term? See the **[glossary](https://esmp-fun.gitbook.io/plugins/pluginpulse/reference/glossary)**. Not sure where your
 plugin's updates live? See **[finding your update source](https://esmp-fun.gitbook.io/plugins/pluginpulse/reference/update-sources)**.

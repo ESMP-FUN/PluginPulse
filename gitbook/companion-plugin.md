@@ -1,128 +1,87 @@
-# The companion plugin (for server owners)
+# Add your plugins
 
-**Audience:** you run a Minecraft server and want your installed plugins kept up to date. **No code, no building.** You install one plugin and list the others in a config file.
+The tour set how updates are handled. Now tell PluginPulse which plugins to
+look after and where each one publishes its updates.
 
-If a term is unfamiliar, see the [glossary](glossary.md).
+{% hint style="info" %}
+**Came here for the companion plugin?** This is it: the PluginPulse Companion
+is the plugin from [Install it](getting-started/install.md). The Velocity
+proxy version has its own page, [On a Velocity proxy](guides/velocity.md).
+{% endhint %}
 
-## What it is
+## Step 1 - Find each plugin's name
 
-**PluginPulse Companion** is a normal plugin you drop into `plugins/`. It reads a list of your *other* plugins and where each one publishes updates, then checks (and optionally downloads) updates on their behalf, without those plugins needing to know anything about it.
+Type `/plugins` in game. The names it lists are the names PluginPulse needs,
+spelled exactly the same, capitals included. Emerald SMP has `HomesPlus`,
+`ShopKeeper` and `TreeFeller`.
 
-It never swaps a running jar live: downloaded updates are **staged** and applied the next time you restart. Safe by default.
+## Step 2 - Find where each one is published
 
-## 1. Download
+Open the page you downloaded the plugin from. The part PluginPulse needs is in
+its address:
 
-Get **`PluginPulseCompanion-<version>.jar`** from the [Releases page](https://github.com/ESMP-FUN/PluginPulse/releases).
+| You downloaded it from | Address looks like | Write |
+| --- | --- | --- |
+| Modrinth | `modrinth.com/plugin/homesplus` | `modrinth: homesplus` |
+| GitHub | `github.com/someone/ShopKeeper/releases` | `github: someone/ShopKeeper` |
+| Hangar | `hangar.papermc.io/someone/TreeFeller` | `hangar: someone/TreeFeller` |
+| BuiltByBit | `builtbybit.com/resources/name.12345/` | `builtbybit: 12345` |
+| Jenkins | `ci.example.com/job/Name/` | `jenkins: https://ci.example.com/job/Name/` |
 
-## 2. Install
+[Finding your update source](update-sources.md) has the details for each one,
+including private GitHub repositories and BuiltByBit keys.
 
-1. Stop your server (or have it running, either is fine for the first install).
-2. Put the jar in your server's `plugins/` folder.
-3. Start (or restart) the server.
+## Step 3 - Write them into config.yml
 
-On a successful start you'll see in the console:
-
-```
-[PluginPulseCompanion] Enabling PluginPulseCompanion vX.Y.Z
-[PluginPulseCompanion] No plugins configured yet: edit config.yml and run /pluginpulse reload.
-```
-
-That last line is expected on a fresh install. You configure it next.
-
-## 3. Configure
-
-Open `plugins/PluginPulseCompanion/config.yml`. Here's a complete, worked example for three real-world-shaped plugins:
+Open `plugins/PluginPulseCompanion/config.yml` and find `[Part 2]`. Add one
+entry per plugin under `plugins:`, two spaces in:
 
 ```yaml
 plugins:
-  # Key = the plugin's EXACT name as shown by /plugins.
-  EssentialsX:
-    modrinth: essentialsx        # its Modrinth slug
-    mode: notify                 # tell me on join; don't download
-
-  WorldGuard:
-    github: EngineHub/WorldGuard  # its GitHub owner/repo (uses Releases)
-    mode: download                # download + stage; applies on restart
-
-  MyPaidPlugin:
-    hangar: Author/My-Plugin      # its Hangar project slug
-    mode: check-only              # silent; only shown via /pluginpulse
-
-# Sent with API requests. Modrinth's rules require a way to reach you
-# (an email or a website/URL).
-user-agent-contact: "you@example.com"
-
-# How often to check each plugin, in hours (minimum 1).
-check-interval-hours: 6
-
-# Give brand-new releases time to settle before touching them.
-hold-new-updates: false
-hold-new-updates-hours: 18
+  HomesPlus:
+    modrinth: homesplus
+    hot-reload: true
+  ShopKeeper:
+    github: someone/ShopKeeper
+  TreeFeller:
+    hangar: someone/TreeFeller
 ```
 
-**Every field explained:**
+* The name on the left is the name from `/plugins`.
+* `hot-reload: true` lets HomesPlus be updated without a restart.
+  [Install without a restart](guides/hot-reload.md) explains when that is safe.
+* An entry can have its own `mode:` line when one plugin should be handled
+  differently from the answer you gave in the tour. `mode: off` leaves a plugin
+  alone.
 
-| Field | Meaning |
-|---|---|
-| `plugins:` | the list of plugins to manage; each key is a plugin's exact name |
-| `modrinth` / `github` / `hangar` | where *that* plugin's updates come from (see [finding your update source](update-sources.md)). Use exactly one per plugin |
-| `mode` | what to do when an update is found (see below) |
-| `match-server-version` | *(optional, per plugin, default `true`)* when a plugin publishes separate downloads for different Minecraft versions, for example one for 1.21 and one for 26.3, take the one made for your server. Works with Modrinth and Hangar. Set `false` to always take the newest release. |
-| `track` | *(optional, per plugin)* follow a `-<track>` release line, e.g. `track: mc26` |
-| `user-agent-contact` | how the update APIs can reach you; required by Modrinth |
-| `check-interval-hours` | how often to check (minimum 1) |
-| `hold-new-updates` | `true` to leave a release alone until it has been out a while (see below). Default `false`. Can also be set per plugin |
-| `hold-new-updates-hours` | how long that wait is, in hours (minimum 1). Default 18. Can also be set per plugin |
+While you are in the file, fill in `user-agent-contact` in `[Part 1]` with your
+email address or website. Modrinth asks every server that checks for updates
+for a way to reach its owner:
 
-### Waiting out brand-new releases
+```yaml
+user-agent-contact: "owner@emerald-smp.example"
+```
 
-Sometimes an author publishes an update that turns out to be broken and puts out a fix a few hours later. If your server picked up the broken one in the meantime, you are stuck with it until the next check comes round.
+## Step 4 - Reload
 
-Switch on `hold-new-updates` and PluginPulse ignores a release until it has been publicly available for `hold-new-updates-hours` (18 by default), long enough that a quick fix-up release lands first. It uses the release date the plugin's own page publishes, so the clock starts when the author released it, not when your server first noticed.
+Save the file and type:
 
-The wait covers everything PluginPulse does on its own: the notices to admins, the downloads and the automatic installs. You are never locked out: `/pluginpulse download <plugin>` installs the new version straight away, and `/pluginpulse` shows which releases are being waited out and for how much longer.
+```
+/pluginpulse reload
+```
 
-**What each `mode` does**, in plain terms:
+PluginPulse looks for updates a few seconds later. Then type `/pluginpulse` to
+see what it found:
 
-* `off`: ignore this plugin.
-* `check-only`: check quietly; the result only shows in `/pluginpulse`.
-* `notify`: check and tell admins (console + on join). **Nothing is downloaded.**
-* `download`: check, download, verify, and **stage** the update. It applies the next time you restart the server.
-* `auto-stage`: like `download`, but staged automatically as soon as it's found.
+<figure><img src=".gitbook/assets/command-list.png" alt="Chat: PluginPulse Companion: managing 3 plugin(s): HomesPlus update available 1.1 (you have 1.0), ShopKeeper update available 2.4.0 (you have 2.3.0), TreeFeller up to date (1.5.0)"><figcaption></figcaption></figure>
 
-After editing, either restart or run `/pluginpulse reload`.
+Two of Emerald SMP's plugins have an update waiting. If a plugin shows under
+**Skipped** instead, the line says why, for example `not installed` when its
+name doesn't match `/plugins`.
 
-## 4. Use
+{% hint style="success" %}
+**Only testing?** Put any plugin you already have in the list, with
+`mode: check-only`. PluginPulse then only looks and never downloads anything.
+{% endhint %}
 
-The command is `/pluginpulse` (aliases `/ppc`, `/pulse`), permission `pluginpulse.admin` (ops have it by default).
-
-* `/pluginpulse` or `/pluginpulse list`: show each managed plugin and whether an update is available.
-* `/pluginpulse check [plugin|all]`: check now.
-* `/pluginpulse download [plugin|all]`: download + stage available updates.
-* `/pluginpulse restore [plugin|all]`: stage the previous backup of a plugin (undo a bad update), applied on restart.
-* `/pluginpulse reload`: re-read `config.yml`.
-
-**How staged updates apply:** downloading stages the new jar into the server's update folder. **Restart the server** and the server swaps it in on boot. There's no live jar-swapping. That's deliberate, so nothing changes underneath a running server.
-
-## Running a Velocity proxy?
-
-There is a separate companion for Velocity proxies: **`pluginpulse-companion-velocity-<version>.jar`** on the same [Releases page](https://github.com/ESMP-FUN/PluginPulse/releases). It works on Velocity 3.4 up to 4.3. Install it the same way, in the proxy's `plugins/` folder, then open `plugins/pluginpulse/config.yml`. The file walks you through it.
-
-What is different on a proxy:
-
-* **The command is `/pulseproxy`** (alias `/ppp`), with the same actions: `list`, `check`, `download`, `restore` and `reload`. It has its own name so that `/pluginpulse` still reaches the companion on the servers behind the proxy.
-* **The name on the left** of each entry is the plugin's id or name as shown by `/velocity plugins`, for example `luckperms`.
-* **Updates are installed when the proxy shuts down.** Velocity can't swap a plugin while it runs, so a downloaded update waits until you stop or restart the proxy, then it is put in place and runs from the next start. Restarting the proxy is enough.
-* **It never restarts or reloads anything on its own.** PluginPulse doesn't restart the proxy and doesn't reload plugins while it runs, so your permissions plugin (such as LuckPerms) is never switched off underneath your players. You choose when the proxy restarts.
-* **On Windows** the running jar is locked, so putting the update in place can fail. The console then tells you which file to move where, with the proxy stopped.
-* **Permissions:** Velocity has no "op", so give `pluginpulse.admin` to your staff with a permissions plugin such as LuckPerms. The proxy console can always use `/pulseproxy`.
-* **The right file is picked for you.** When a plugin publishes one file for Paper and one for Velocity, the companion takes the Velocity one.
-* **No `hot-reload` and no `track`** on a proxy. Everything else (`mode`, `hold-new-updates`, `require-hash`, `github-token`, `jenkins-artifact`) works the same.
-
-## FAQ
-
-* **Does it work on Spigot?** Yes: Paper, Spigot, and Folia. Velocity proxies have their own companion, see above.
-* **My plugin isn't on Modrinth/Hangar.** Use `github: owner/repo` if its releases are on GitHub. If it's published nowhere with an API, the companion can't track it.
-* **Is it safe?** By default (`notify`), nothing is downloaded. You're only told about it. Even in `download`/`auto-stage`, updates are checksum-verified, the old jar is backed up, and nothing is swapped until you restart.
-* **A plugin shows as "skipped".** The companion prints why (not installed, no source configured, `mode: off`, etc.). Check the name matches `/plugins` exactly and it has one source.
-
+Next: [When an update comes out](guides/updates.md).
