@@ -22,6 +22,11 @@ public interface UpdateSource {
     /** Short human-readable name for logging, e.g. {@code "modrinth"}. */
     String name();
 
+    /** Names what this source looks at, so a remembered result is dropped when the setting changes. */
+    default String cacheKey() {
+        return name();
+    }
+
     /**
      * Extra HTTP headers the download step must reuse to fetch this source's
      * artifact: e.g. an {@code Authorization} header for a private GitHub repo

@@ -193,6 +193,11 @@ public final class ModrinthSource implements UpdateSource {
     }
 
     @Override
+    public String cacheKey() {
+        return "modrinth:" + projectSlug + ":" + loaders + ":" + gameVersions;
+    }
+
+    @Override
     public String name() {
         return "modrinth";
     }

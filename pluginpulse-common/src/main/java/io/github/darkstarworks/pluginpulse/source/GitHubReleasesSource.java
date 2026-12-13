@@ -221,6 +221,11 @@ public final class GitHubReleasesSource implements UpdateSource {
     }
 
     @Override
+    public String cacheKey() {
+        return "github:" + repo;
+    }
+
+    @Override
     public String name() {
         return "github";
     }

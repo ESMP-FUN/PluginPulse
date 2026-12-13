@@ -64,6 +64,17 @@ public abstract class UpdateEngine<S> {
     private volatile Map<String, String> downloadHeaders = Map.of();
     private volatile String stagedVersion;
     private final AtomicBoolean staging = new AtomicBoolean();
+    /** One check at a time; the schedule is only touched by whoever holds this. */
+    private final AtomicBoolean checking = new AtomicBoolean();
+    private final String cacheKey;
+    private volatile CheckSchedule schedule;
+    private volatile IgnoreStore.Cached startupCache;
+    /** The newest version already announced on its own; later checks don't repeat it. */
+    private volatile String announcedVersion;
+    /** A version the automatic download failed on; it is not retried by itself this run. */
+    private volatile String stageFailedVersion;
+    private volatile String changelogVersion;
+    private volatile String changelogText;
     private volatile boolean stopped;
     private Runnable cancelPeriodic;
 
@@ -86,6 +97,11 @@ public abstract class UpdateEngine<S> {
         this.stateDir = dataDirectory.resolve("pluginpulse");
         this.state = new IgnoreStore(stateDir.resolve("state.json"), logger);
         this.pendingStore = new PendingUpdateStore(stateDir.resolve("pending-update.json"), logger);
+        StringBuilder key = new StringBuilder()
+                .append(s.currentVersion()).append('|').append(s.serverVersion()).append('|').append(s.track());
+        for (UpdateSource source : sources) key.append('|').append(source.cacheKey());
+        this.cacheKey = key.toString();
+        this.schedule = new CheckSchedule(checkInterval.toMillis(), 0L);
     }
 
     // ==== Platform hooks ====
@@ -152,12 +168,43 @@ public abstract class UpdateEngine<S> {
 
     // ==== Lifecycle ====
 
-    /** Reconcile last boot's staged update and begin periodic checks. */
+    /** How often the schedule is looked at; a look that finds nothing due costs nothing. */
+    private static final Duration TICK = Duration.ofMinutes(1);
+
+    /**
+     * Reconcile last boot's staged update and begin periodic checks. A check that
+     * answered less than one interval ago, before a restart or reload, is reused
+     * instead of asking the source again.
+     */
     public void start() {
         processPendingMarker();
         // Small startup delay + jitter so fleets of servers don't check in lockstep.
-        Duration delay = Duration.ofMillis(5_000L + ThreadLocalRandom.current().nextLong(0, 10_000L));
-        cancelPeriodic = runAsyncRepeating(() -> guarded(() -> runCheck(true, null)), delay, checkInterval);
+        long delayMs = 5_000L + ThreadLocalRandom.current().nextLong(0, 10_000L);
+        // The first tick only runs after the delay, so it is due straight away.
+        schedule = new CheckSchedule(checkInterval.toMillis(), System.currentTimeMillis());
+        IgnoreStore.Cached cached = state.cached(cacheKey, checkInterval.toMillis());
+        if (cached != null) {
+            schedule.succeeded(cached.checkedEpochMs());
+            startupCache = cached;
+        }
+        cancelPeriodic = runAsyncRepeating(() -> guarded(this::tick), Duration.ofMillis(delayMs), TICK);
+    }
+
+    private void tick() {
+        IgnoreStore.Cached cached = startupCache;
+        if (cached != null) {
+            startupCache = null;
+            if (!checking.compareAndSet(false, true)) return;
+            try {
+                UpdateSource source = cached.sourceIndex() < sources.size() ? sources.get(cached.sourceIndex()) : null;
+                if (source != null) downloadHeaders = source.downloadHeaders();
+                handleResult(evaluate(cached.info()), true, null);
+            } finally {
+                checking.set(false);
+            }
+            return;
+        }
+        if (schedule.due(System.currentTimeMillis())) runCheck(true, null);
     }
 
     /** Stop checking and abort any request in flight. */
@@ -246,6 +293,10 @@ public abstract class UpdateEngine<S> {
     /** Manual check (e.g. from a command). Reports the outcome to {@code sender}. */
     public void checkNow(S sender) {
         if (stopped) return;
+        if (checking.get()) {
+            reply(sender, "a check is already running. Try again in a moment.");
+            return;
+        }
         runAsync(() -> guarded(() -> runCheck(false, result -> runGlobal(() -> {
             switch (result.status()) {
                 case UPDATE_AVAILABLE -> noticeAvailable(sender, result.info());
@@ -281,7 +332,15 @@ public abstract class UpdateEngine<S> {
     }
 
     private void runCheck(boolean notify, Consumer<UpdateCheckResult> callback) {
-        UpdateCheckResult result = doCheck();
+        if (!checking.compareAndSet(false, true)) return;
+        try {
+            handleResult(doCheck(), notify, callback);
+        } finally {
+            checking.set(false);
+        }
+    }
+
+    private void handleResult(UpdateCheckResult result, boolean notify, Consumer<UpdateCheckResult> callback) {
         lastResult = result;
         if (result.status() == UpdateCheckResult.Status.HELD) {
             // Newer, but still settling in: no notice, no auto-stage. Kept aside so
@@ -302,21 +361,31 @@ public abstract class UpdateEngine<S> {
         if (result.status() == UpdateCheckResult.Status.UPDATE_AVAILABLE) {
             UpdateInfo info = result.info();
             pendingUpdate = info;
-            if (mode == UpdateMode.AUTO_STAGE) {
+            boolean autoStage = mode == UpdateMode.AUTO_STAGE && !info.version().equalsIgnoreCase(stageFailedVersion);
+            if (autoStage) {
                 // Auto-stage owns its own messaging (and, when safe, the install),
                 // so it replaces the generic "update available" notice.
-                if (!info.version().equalsIgnoreCase(stagedVersion)) {
+                // A download an admin started by hand is still running: leave it to finish.
+                if (!info.version().equalsIgnoreCase(stagedVersion) && !staging.get()) {
                     logger().info("Auto-staging update " + info.version() + "...");
                     logger().info(stage(info));
                     if (info.version().equalsIgnoreCase(stagedVersion)) {
+                        announcedVersion = info.version();
                         if (canHotReloadNow()) {
                             applyNow(console()); // true hands-off: no restart
                         } else {
                             announceStaged(info);
                         }
+                    } else {
+                        stageFailedVersion = info.version();
+                        logger().warning("Version " + info.version() + " will not be downloaded again by itself "
+                                + "until the next restart. Use the download command to try again.");
                     }
                 }
-            } else if (notify && mode.atLeast(UpdateMode.NOTIFY)) {
+            } else if (notify && mode.atLeast(UpdateMode.NOTIFY)
+                    && !info.version().equalsIgnoreCase(announcedVersion)) {
+                // Once per version: admins who join later still hear about it.
+                announcedVersion = info.version();
                 noticeAvailableConsole(info);
                 forEachAdmin(admin -> noticeAvailable(admin, info));
             }
@@ -329,37 +398,67 @@ public abstract class UpdateEngine<S> {
     private UpdateCheckResult doCheck() {
         Exception lastError = null;
         SourceContext ctx = new SourceContext(http, track, logger(), serverVersion, platform().modrinthLoaders());
-        for (UpdateSource source : sources) {
+        for (int i = 0; i < sources.size(); i++) {
+            UpdateSource source = sources.get(i);
             if (stopped) break;
             try {
                 UpdateInfo info = source.fetchLatest(ctx);
                 // Authenticated sources carry their headers over to the download
                 // (a private GitHub repo's Bearer token, a store's licence key, ...).
                 downloadHeaders = source.downloadHeaders();
-                state.recordCheck(info.version());
-                Version latest = Version.parse(info.version(), track);
-                Version current = Version.parse(currentVersion, track);
-                if (!latest.isNewerThan(current)) {
-                    return UpdateCheckResult.upToDate();
-                }
-                if (state.isIgnored(info.version())) {
-                    return UpdateCheckResult.ignored(info);
-                }
-                long readyAt = readyAtEpochMs(info);
-                if (readyAt > System.currentTimeMillis()) {
-                    heldUntilEpochMs = readyAt;
-                    return UpdateCheckResult.held(info);
-                }
-                return UpdateCheckResult.available(withChangelogOverride(ctx, info));
+                if (isNewer(info) && !state.isIgnored(info.version())) info = withChangelogOverride(ctx, info);
+                state.recordCheck(cacheKey, i, info);
+                boolean wasFailing = schedule.failures() > 0;
+                schedule.succeeded(System.currentTimeMillis());
+                if (wasFailing && isActive()) logger().info("Update checks are working again.");
+                return evaluate(info);
             } catch (Exception e) {
                 lastError = e;
                 logger().log(Level.FINE, "Update source '" + source.name() + "' failed: " + e.getMessage());
             }
         }
-        if (lastError != null && isActive()) {
-            logger().warning("Update check failed (all sources): " + lastError.getMessage());
+        if (lastError == null) return UpdateCheckResult.failed(null);
+        long siteWaitMs = lastError instanceof HttpSupport.RateLimitedException limited
+                ? limited.waitSeconds() * 1000L : 0L;
+        boolean firstFailure = schedule.failed(System.currentTimeMillis(), siteWaitMs);
+        if (isActive()) {
+            String message = "Update check failed: " + lastError.getMessage()
+                    + ". Trying again by itself in about "
+                    + waitText(schedule.nextDueMs() - System.currentTimeMillis()) + ".";
+            if (firstFailure) {
+                logger().warning(message + " This warning is shown once until a check works again.");
+            } else {
+                logger().fine(message);
+            }
         }
         return UpdateCheckResult.failed(lastError);
+    }
+
+    static String waitText(long ms) {
+        long minutes = Math.max(1L, Math.round(ms / 60_000.0));
+        if (minutes < 90) return minutes + (minutes == 1 ? " minute" : " minutes");
+        long hours = Math.round(minutes / 60.0);
+        return hours + (hours == 1 ? " hour" : " hours");
+    }
+
+    private boolean isNewer(UpdateInfo info) {
+        return Version.parse(info.version(), track).isNewerThan(Version.parse(currentVersion, track));
+    }
+
+    /** What a found release means for this server. */
+    private UpdateCheckResult evaluate(UpdateInfo info) {
+        if (!isNewer(info)) {
+            return UpdateCheckResult.upToDate();
+        }
+        if (state.isIgnored(info.version())) {
+            return UpdateCheckResult.ignored(info);
+        }
+        long readyAt = readyAtEpochMs(info);
+        if (readyAt > System.currentTimeMillis()) {
+            heldUntilEpochMs = readyAt;
+            return UpdateCheckResult.held(info);
+        }
+        return UpdateCheckResult.available(info);
     }
 
     /**
@@ -380,7 +479,12 @@ public abstract class UpdateEngine<S> {
     private UpdateInfo withChangelogOverride(SourceContext ctx, UpdateInfo info) {
         if (changelogUrl == null) return info;
         try {
-            String text = ctx.http().get(changelogUrl).trim();
+            String text = info.version().equalsIgnoreCase(changelogVersion) ? changelogText : null;
+            if (text == null) {
+                text = ctx.http().get(changelogUrl).trim();
+                changelogText = text;
+                changelogVersion = info.version();
+            }
             return new UpdateInfo(info.version(), text, info.downloadUrl(), info.fileName(),
                     info.hashes(), info.sizeBytes(), info.restartRequired(), info.releasePageUrl(),
                     info.publishedEpochMs());

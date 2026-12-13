@@ -68,6 +68,11 @@ public final class BuiltByBitSource implements UpdateSource {
     }
 
     @Override
+    public String cacheKey() {
+        return "builtbybit:" + resourceId;
+    }
+
+    @Override
     public String name() {
         return "builtbybit";
     }

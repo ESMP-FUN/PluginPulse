@@ -10,9 +10,9 @@ import java.util.Map;
 
 /**
  * Shared HTTP client for all sources. Sends a unique identifying User-Agent
- * (required by Modrinth, good citizenship everywhere else) and surfaces
- * rate-limit responses as descriptive errors so the updater can back off
- * until the next scheduled check.
+ * (required by Modrinth, good citizenship everywhere else) and turns
+ * rate-limit responses into {@link RateLimitedException}, so the updater waits
+ * as long as the site asks.
  */
 public final class HttpSupport {
 
@@ -45,18 +45,60 @@ public final class HttpSupport {
         HttpResponse<String> response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
         int status = response.statusCode();
         if (status / 100 != 2) {
-            String detail = "";
             if (status == 429 || status == 403) {
-                String remaining = response.headers().firstValue("X-RateLimit-Remaining")
-                        .or(() -> response.headers().firstValue("X-Ratelimit-Remaining")).orElse(null);
-                String retryAfter = response.headers().firstValue("Retry-After").orElse(null);
-                if ("0".equals(remaining) || retryAfter != null) {
-                    detail = " (rate limited" + (retryAfter != null ? ", retry after " + retryAfter + "s" : "") + ")";
+                long waitSeconds = waitSeconds(response);
+                if (waitSeconds >= 0) {
+                    throw new RateLimitedException("HTTP " + status + " (rate limited"
+                            + (waitSeconds > 0 ? ", retry after " + waitSeconds + "s" : "") + ") from " + url,
+                            waitSeconds);
                 }
             }
-            throw new IOException("HTTP " + status + detail + " from " + url);
+            throw new IOException("HTTP " + status + " from " + url);
         }
         return response.body();
+    }
+
+    /**
+     * How long the site asks us to wait, in seconds: 0 when it only says the limit
+     * is used up, -1 when the refusal is not a rate limit.
+     */
+    static long waitSeconds(HttpResponse<?> response) {
+        String retryAfter = response.headers().firstValue("Retry-After").orElse(null);
+        if (retryAfter != null) {
+            try {
+                return Math.max(0L, Long.parseLong(retryAfter.trim()));
+            } catch (NumberFormatException ignored) {
+                return 0L;
+            }
+        }
+        String remaining = response.headers().firstValue("X-RateLimit-Remaining").orElse(null);
+        if (!"0".equals(remaining)) return -1L;
+        String reset = response.headers().firstValue("X-RateLimit-Reset").orElse(null);
+        if (reset != null) {
+            try {
+                // GitHub sends the moment the limit resets (epoch seconds), Modrinth the seconds left.
+                long value = Long.parseLong(reset.trim());
+                long left = value > 1_000_000_000L ? value - System.currentTimeMillis() / 1000L : value;
+                return Math.max(0L, left);
+            } catch (NumberFormatException ignored) {
+                // fall through
+            }
+        }
+        return 0L;
+    }
+
+    /** A site refused the request because too many were made; {@link #waitSeconds()} says how long to hold off. */
+    public static final class RateLimitedException extends IOException {
+        private final long waitSeconds;
+
+        public RateLimitedException(String message, long waitSeconds) {
+            super(message);
+            this.waitSeconds = waitSeconds;
+        }
+
+        public long waitSeconds() {
+            return waitSeconds;
+        }
     }
 
     /** The underlying client, for streaming downloads. */

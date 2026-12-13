@@ -98,6 +98,11 @@ public final class CustomJsonSource implements UpdateSource {
     }
 
     @Override
+    public String cacheKey() {
+        return "json:" + manifestUrl;
+    }
+
+    @Override
     public String name() {
         return "custom-json";
     }

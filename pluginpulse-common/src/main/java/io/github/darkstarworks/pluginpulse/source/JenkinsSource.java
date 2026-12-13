@@ -151,6 +151,11 @@ public final class JenkinsSource implements UpdateSource {
     }
 
     @Override
+    public String cacheKey() {
+        return "jenkins:" + jobUrl;
+    }
+
+    @Override
     public String name() {
         return "jenkins";
     }

@@ -17,7 +17,12 @@ line.
 
 **GitHub says "rate limit".** GitHub allows about 60 checks an hour from one
 server without a key. Keep `check-interval-hours` at 6 or more, or add a
-`github-token`.
+`github-token`. PluginPulse waits as long as the site asks before it tries again.
+
+**"Update check failed ... Trying again by itself in about 12 hours".** The site
+could not be reached. You see this once; the next tries wait longer each time,
+up to once a day, and the console says so when checks work again. Run
+`/pluginpulse check` to try right away.
 
 **"downloaded WITHOUT checksum verification", or the download is refused for
 having no checksum.** The page publishes no fingerprint. Jenkins never does.

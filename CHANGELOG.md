@@ -7,7 +7,11 @@
 - **A step-by-step tutorial with pictures** for server owners, from install to undoing a bad update, plus a page for Velocity proxies.
 - **`default-mode` in `config.yml`**, the mode for every plugin that doesn't set its own. Existing entries keep their own `mode:` lines.
 
+
 ### Fixed
+- **Asks the update sites far less.** A restart or `/pluginpulse reload` reuses the last answer instead of asking every site again, so it only looks once per `check-interval-hours`. When a site can't be reached, the console warns once (and says when it works again), and the next tries wait longer each time, up to once a day. A site that says it is busy is left alone for as long as it asks. Only one check runs at a time.
+- **The "update available" line is shown once per new version** instead of again at every check. Admins who join still get the reminder.
+- **A failed automatic download (`auto-stage`) is not retried at every check.** The console says so once; `/pluginpulse download <plugin>` tries again.
 - **After a plugin was updated without a restart, `/pluginpulse` still showed the old version, and that plugin was no longer checked until `/pluginpulse reload`.** The companion now starts afresh for that plugin once it is back.
 - **The guides and store pages no longer say `mode: download` downloads updates by itself.** It never did: it works like `notify`, where an admin's click starts the download. `auto-stage` is the mode that downloads by itself.
 - **A downloaded update offers [Install Now] in the companion when the plugin can be swapped without a restart.** The message used to say "restart the server" even for a plugin set to `hot-reload: true`. The button runs `/pluginpulse apply <plugin>`.

@@ -99,6 +99,11 @@ public final class HangarSource implements UpdateSource {
     }
 
     @Override
+    public String cacheKey() {
+        return "hangar:" + projectSlug + ":" + platform;
+    }
+
+    @Override
     public String name() {
         return "hangar";
     }

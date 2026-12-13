@@ -35,7 +35,9 @@ user-agent-contact: "PASTE-YOUR-EMAIL-OR-WEBSITE-HERE"
 # away, for a plugin with hot-reload: true).
 default-mode: notify
 
-# How often to look for updates, in hours (at least 1).
+# How often to look for updates, in hours (at least 1). A restart or reload
+# doesn't look again sooner. If a site can't be reached, the console warns once
+# and the next tries wait longer each time, up to once a day.
 check-interval-hours: 6
 
 # ==============================================================================
