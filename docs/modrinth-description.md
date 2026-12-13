@@ -78,7 +78,7 @@ The plugins you list don't need to know PluginPulse exists.
 |---|---|
 | **Server software** | Paper, Folia, Spigot, or a Paper fork like Purpur |
 | **Proxy** | Velocity 3.4 to 4.3, with the download that has `velocity` in its name |
-| **Minecraft** | 1.20.5 to 1.21.x and 26.x (including 26.3), all with the same download. Ready for 26.4 |
+| **Minecraft** | 1.20.5 to 1.21.x and 26.x (up to 26.4), all with the same download |
 | **Java** | 21+ for 1.21.x, 25+ for 26.x |
 | **Anything else** | Nothing. No dependencies |
 
@@ -190,7 +190,7 @@ More info? [Read about it in the browser tool guide](https://esmp-fun.gitbook.io
 <center>
 
 **Paper, Folia, Spigot, Velocity** <br>
-**Minecraft 1.20.5 to 26.x**, **Java 21+** <br>
+**Minecraft 1.20.5 to 26.4**, **Java 21+** <br>
 **No dependencies**
 
 Free and source available. <br>

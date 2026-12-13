@@ -24,7 +24,7 @@ jobs:
         env:
           JAVA_HOME: ${{ env.JAVA_HOME_21_X64 }}
       # Compile and test the Paper side against the newest Paper API as well.
-      - run: ./gradlew test -PcheckApi=26.3.build.249-stable
+      - run: ./gradlew test -PcheckApi=26.4.build.64-alpha
         env:
           JAVA_HOME: ${{ env.JAVA_HOME_25_X64 }}
       - name: Test web injector engine

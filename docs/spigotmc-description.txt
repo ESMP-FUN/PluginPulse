@@ -30,12 +30,12 @@ tells you when one is out, and can install it for you.
 [LIST]
 [*][B]Server software:[/B] Paper, Folia, Spigot, or a Paper fork like Purpur
 [*][B]Proxy:[/B] Velocity 3.4 to 4.3, with the download that has [ICODE]velocity[/ICODE] in its name
-[*][B]Minecraft:[/B] 1.20.5 to 1.21.x and 26.x (including 26.3), all with the same download. Ready for 26.4
+[*][B]Minecraft:[/B] 1.20.5 to 1.21.x and 26.x (up to 26.4), all with the same download
 [*][B]Java:[/B] 21+ for 1.21.x or 25+ for 26.x
 [*][B]Anything else:[/B] Nothing. No dependencies.
 [/LIST]
 [SPOILER="Which download do I need?"]
-Paper, Folia, Spigot, or Purpur (Minecraft 1.20.5 to 1.21.x and 26.x, including 26.3): the plain jar.
+Paper, Folia, Spigot, or Purpur (Minecraft 1.20.5 to 1.21.x and 26.x, up to 26.4): the plain jar.
 A Velocity proxy: the jar with [ICODE]velocity[/ICODE] in its name. It installs a downloaded update when the proxy shuts down, because Velocity can't swap a plugin while it runs. Its command is [ICODE]/pulseproxy[/ICODE] (or [ICODE]/ppp[/ICODE]), so [ICODE]/pluginpulse[/ICODE] still reaches the companion on your servers.
 
 On Spigot, notices are plain text with the link written out, instead of clickable.

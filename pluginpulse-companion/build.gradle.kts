@@ -4,7 +4,7 @@ import proguard.gradle.ProGuardTask
 // Companion updater plugin: a standalone Paper/Spigot plugin that runs
 // PluginPulse checks/staging on behalf of other installed plugins listed in its
 // config.yml. Shades and relocates pluginpulse-core so it ships as one drop-in jar,
-// the same jar for every supported Minecraft version (1.20.5 to 26.x).
+// the same jar for every supported Minecraft version (1.20.5 to 26.4).
 buildscript {
     repositories {
         mavenCentral()

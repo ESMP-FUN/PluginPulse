@@ -7,6 +7,7 @@
 - **A step-by-step tutorial with pictures** for server owners, from install to undoing a bad update, plus a page for Velocity proxies.
 - **`default-mode` in `config.yml`**, the mode for every plugin that doesn't set its own. Existing entries keep their own `mode:` lines.
 
+- **Supports Minecraft 26.4.** The same companion jar runs on Paper 26.4, including updates installed without a restart. The Velocity jar runs on Velocity builds with 26.4 support (4.3.2 build 54 and newer).
 
 ### Fixed
 - **Asks the update sites far less.** A restart or `/pluginpulse reload` reuses the last answer instead of asking every site again, so it only looks once per `check-interval-hours`. When a site can't be reached, the console warns once (and says when it works again), and the next tries wait longer each time, up to once a day. A site that says it is busy is left alone for as long as it asks. Only one check runs at a time.
@@ -18,7 +19,7 @@
 
 ### Changed
 - **The companion's `config.yml` is arranged in parts** ("About you", "The plugins", "Waiting", "Advanced"), like the Velocity one. Existing files keep working as they are.
-- **Two downloads, for every version.** One jar for every regular Minecraft server (Paper, Purpur, Folia and Spigot, 1.20.5 to 26.x, ready for 26.4) and one for Velocity proxies. There are no per-version downloads or update tracks for PluginPulse itself.
+- **Two downloads, for every version.** One jar for every regular Minecraft server (Paper, Purpur, Folia and Spigot, 1.20.5 to 26.4) and one for Velocity proxies. There are no per-version downloads or update tracks for PluginPulse itself.
 
 ## [0.11.0] - 2026-11-23
 

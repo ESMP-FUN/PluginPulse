@@ -14,7 +14,7 @@ Keep Minecraft server plugins up to date, three ways, depending on who you are.
 
 **Server owners:** there are two downloads. `pluginpulse-companion-<version>.jar`
 runs on every regular server (Paper, Purpur, Folia and Spigot, Minecraft 1.20.5
-up to 26.x, ready for 26.4); `pluginpulse-companion-velocity-<version>.jar` is
+up to 26.4); `pluginpulse-companion-velocity-<version>.jar` is
 for Velocity proxies. Join as an admin and run `/pluginpulse setup` for a short
 tour of the main choices, then list your plugins in `config.yml`. The
 [step-by-step tutorial](https://esmp-fun.gitbook.io/plugins/pluginpulse) has

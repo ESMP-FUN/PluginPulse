@@ -33,7 +33,7 @@ installs it for you when you say so.
 
 | Download | For |
 | --- | --- |
-| `pluginpulse-companion-<version>.jar` | Every regular Minecraft server: Paper, Purpur, Folia and Spigot, Minecraft 1.20.5 up to 26.x, one file for all of them |
+| `pluginpulse-companion-<version>.jar` | Every regular Minecraft server: Paper, Purpur, Folia and Spigot, Minecraft 1.20.5 up to 26.4, one file for all of them |
 | `pluginpulse-companion-velocity-<version>.jar` | Velocity proxies, version 3.4 to 4.3 |
 
 Both are on [Modrinth](https://modrinth.com/plugin/pluginpulse) and the
