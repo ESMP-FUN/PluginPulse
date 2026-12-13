@@ -321,7 +321,7 @@
     }
   }
 
-  // Keep the four priority dropdowns a distinct 1–4 permutation: picking a
+  // Keep the four priority dropdowns a distinct 1-4 permutation: picking a
   // number another source already holds swaps that source onto the old value,
   // so two sources can never share a priority.
   function setupPriorities() {

@@ -45,7 +45,7 @@ a { color: var(--accent); }
   border-radius: 4px;
 }
 
-/* ── Header ──────────────────────────────────────────────────────────────── */
+/* Header */
 .site-header {
   border-bottom: 1px solid var(--line-soft);
   background: rgba(15, 18, 22, .85);
@@ -90,7 +90,7 @@ main {
   padding: 2.25rem 1.25rem 4rem;
 }
 
-/* ── Hero ────────────────────────────────────────────────────────────────── */
+/* Hero */
 .hero { text-align: center; padding: 1rem 0 .5rem; }
 .hero h1 {
   font-size: clamp(1.9rem, 5vw, 2.7rem);
@@ -136,7 +136,7 @@ main {
 }
 .trust strong { color: var(--ink); font-weight: 600; }
 
-/* ── "Not what you need?" router ─────────────────────────────────────────── */
+/* "Not what you need?" router */
 .paths {
   background: var(--panel);
   border: 1px solid var(--line);
@@ -150,7 +150,7 @@ main {
 .paths ul { margin: 0; padding-left: 1.1rem; }
 .paths li + li { margin-top: .25rem; }
 
-/* ── Steps ───────────────────────────────────────────────────────────────── */
+/* Steps */
 .steps { list-style: none; counter-reset: step; margin: 0; padding: 0; }
 .steps > li {
   position: relative;
@@ -185,7 +185,7 @@ main {
 }
 .step-sub { color: var(--muted); font-size: .92rem; margin: 0 0 .9rem; }
 
-/* ── Drop zone (step 1) ──────────────────────────────────────────────────── */
+/* Drop zone (step 1) */
 .drop {
   display: block;
   width: 100%;
@@ -269,7 +269,7 @@ main {
 }
 .link-btn:hover { color: var(--ink); }
 
-/* What the tool does to the jar — the reassurance people actually want. */
+/* What the tool does to the jar: the reassurance people actually want. */
 .assure {
   list-style: none;
   margin: 1rem 0 0;
@@ -292,7 +292,7 @@ main {
 }
 .assure strong { color: var(--ink); font-weight: 600; }
 
-/* ── Forms ───────────────────────────────────────────────────────────────── */
+/* Forms */
 label {
   display: block;
   margin: .8rem 0 0;
@@ -362,7 +362,7 @@ button.primary {
 }
 button.primary:hover { background: #ffc271; border-color: #ffc271; }
 
-/* ── Advanced settings ───────────────────────────────────────────────────── */
+/* Advanced settings */
 .advanced { margin-top: 1.1rem; border-top: 1px solid var(--line-soft); padding-top: .3rem; }
 .advanced > summary {
   cursor: pointer;
@@ -410,7 +410,7 @@ button.primary:hover { background: #ffc271; border-color: #ffc271; }
 .status.err { color: var(--err); }
 .status.warn { color: var(--warn); }
 
-/* ── Update sources (step 2) ─────────────────────────────────────────────── */
+/* Update sources (step 2) */
 .source {
   margin: .8rem 0 0;
   padding: .85rem .9rem;
@@ -439,7 +439,7 @@ select.prio { width: auto; flex: 0 0 auto; padding: .6rem .5rem; color: var(--mu
   font-weight: 600;
 }
 
-/* ── Toasts ──────────────────────────────────────────────────────────────── */
+/* Toasts */
 .toasts {
   position: fixed;
   right: 1rem;
@@ -485,7 +485,7 @@ select.prio { width: auto; flex: 0 0 auto; padding: .6rem .5rem; color: var(--mu
 }
 .toast-x:hover { color: var(--ink); background: none; border: none; }
 
-/* ── Good to know / footer ───────────────────────────────────────────────── */
+/* Good to know / footer */
 .goodtoknow { margin-top: 2rem; color: var(--muted); font-size: .93rem; }
 .goodtoknow h2 { font-size: 1.05rem; color: var(--ink); margin: 0 0 .6rem; }
 .goodtoknow ul { margin: 0; padding-left: 1.15rem; }
