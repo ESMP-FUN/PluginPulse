@@ -31,7 +31,7 @@ The console now says which server it found and whether plugins can be updated
 without a restart there:
 
 ```
-[PluginPulseCompanion] Enabling PluginPulseCompanion v0.11.0
+[PluginPulseCompanion] Enabling PluginPulseCompanion v0.12.0
 [PluginPulseCompanion] Running on Minecraft 26.4, using the support for Paper 1.20.5 and newer. Plugins set to hot-reload: true can be updated without a restart where it is safe.
 [PluginPulseCompanion] No plugins configured yet: edit config.yml and run /pluginpulse reload.
 ```

@@ -1,12 +1,11 @@
 # Changelog
 
-## [Unreleased]
+## [0.12.0] - 2026-12-13
 
 ### Added
 - **A setup tour.** Join as an admin and run `/pluginpulse setup`: four questions about what happens when an update comes out, how often to look and whether brand-new releases should wait a while. Every answer works straight away. It opens in a window on Paper 1.21.7 and newer and in chat elsewhere. Admins get a short reminder when they join, at most three times, until they open it once (`setup-reminder: false` turns it off). New permission `pluginpulse.setup`, which operators and `pluginpulse.admin` have.
 - **A step-by-step tutorial with pictures** for server owners, from install to undoing a bad update, plus a page for Velocity proxies.
 - **`default-mode` in `config.yml`**, the mode for every plugin that doesn't set its own. Existing entries keep their own `mode:` lines.
-
 - **Supports Minecraft 26.4.** The same companion jar runs on Paper 26.4, including updates installed without a restart. The Velocity jar runs on Velocity builds with 26.4 support (4.3.2 build 54 and newer).
 
 ### Fixed

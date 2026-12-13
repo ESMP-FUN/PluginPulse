@@ -13,9 +13,9 @@ This guide is self-contained. If a term is unfamiliar, see the [glossary](glossa
 
 ## 1. Add the dependency (via JitPack)
 
-**What is JitPack?** [JitPack](https://jitpack.io) is a free service that builds a Gradle/Maven dependency directly from a GitHub tag. **You do not need a JitPack account, and you don't need to sign up for anything**. You just add its repository URL to your build file and reference the version by its Git tag. The first time anyone requests a given version, JitPack builds it (~1–2 minutes) and caches it forever after.
+**What is JitPack?** [JitPack](https://jitpack.io) is a free service that builds a Gradle/Maven dependency directly from a GitHub tag. **You do not need a JitPack account, and you don't need to sign up for anything**. You just add its repository URL to your build file and reference the version by its Git tag. The first time anyone requests a given version, JitPack builds it (~1-2 minutes) and caches it forever after.
 
-The current version is **`v0.11.0`**. Pick your build system:
+The current version is **`v0.12.0`**. Pick your build system:
 
 ### Gradle (Kotlin DSL, `build.gradle.kts`)
 
@@ -26,7 +26,7 @@ repositories {
 }
 
 dependencies {
-    implementation("com.github.ESMP-FUN.PluginPulse:pluginpulse-core:v0.11.0")
+    implementation("com.github.ESMP-FUN.PluginPulse:pluginpulse-core:v0.12.0")
 }
 ```
 
@@ -39,7 +39,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'com.github.ESMP-FUN.PluginPulse:pluginpulse-core:v0.11.0'
+    implementation 'com.github.ESMP-FUN.PluginPulse:pluginpulse-core:v0.12.0'
 }
 ```
 
@@ -57,7 +57,7 @@ dependencies {
     <dependency>
         <groupId>com.github.ESMP-FUN.PluginPulse</groupId>
         <artifactId>pluginpulse-core</artifactId>
-        <version>v0.11.0</version>
+        <version>v0.12.0</version>
     </dependency>
 </dependencies>
 ```
@@ -124,7 +124,7 @@ build.dependsOn shadowJar
 ```
 
 {% hint style="info" %}
-Adventure/MiniMessage and Gson are **not** shaded. Paper already bundles them, and on Spigot the notices fall back to plain text automatically. The shaded footprint is just PluginPulse's own classes (~50–80 KB).
+Adventure/MiniMessage and Gson are **not** shaded. Paper already bundles them, and on Spigot the notices fall back to plain text automatically. The shaded footprint is just PluginPulse's own classes (~50-80 KB).
 {% endhint %}
 
 ## 3. Wire it up
@@ -260,7 +260,7 @@ public void onInit(ProxyInitializeEvent event) {
 
 ## Troubleshooting
 
-* **`Could not resolve com.github.ESMP-FUN.PluginPulse...`**: JitPack builds a version the first time it's requested. Wait 1–2 minutes and rebuild. Check [jitpack.io/#ESMP-FUN/PluginPulse](https://jitpack.io/#ESMP-FUN/PluginPulse) for the build log if it persists.
+* **`Could not resolve com.github.ESMP-FUN.PluginPulse...`**: JitPack builds a version the first time it's requested. Wait 1-2 minutes and rebuild. Check [jitpack.io/#ESMP-FUN/PluginPulse](https://jitpack.io/#ESMP-FUN/PluginPulse) for the build log if it persists.
 * **Relocation missing** (jar still contains `io/github/darkstarworks/...`): the shade/relocate step didn't run. Confirm you build the shaded jar (Shadow's `shadowJar`, or Maven `package` with the shade plugin) and that `relocate` is configured as above.
 * **Modrinth checks fail**: set `user-agent-contact` (Modrinth's API requires a caller to identify itself).
 * **`/myplugin update` says "not active"**: `bootstrap` returned null (no `pluginpulse.yml`, no source, or `mode: off`). Check the server log for the PluginPulse warning line on enable.
