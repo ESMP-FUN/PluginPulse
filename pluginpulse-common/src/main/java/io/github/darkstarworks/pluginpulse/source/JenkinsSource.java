@@ -39,12 +39,17 @@ public final class JenkinsSource implements UpdateSource {
 
     private final String jobUrl; // normalized, no trailing slash
     private final Predicate<String> artifactFilter;
+    private final String artifactPattern;
 
     public JenkinsSource(String jobUrl) {
-        this(jobUrl, null);
+        this(jobUrl, null, null);
     }
 
     public JenkinsSource(String jobUrl, Predicate<String> artifactFilter) {
+        this(jobUrl, artifactFilter, null);
+    }
+
+    public JenkinsSource(String jobUrl, Predicate<String> artifactFilter, String artifactPattern) {
         String u = jobUrl.trim();
         while (u.endsWith("/")) u = u.substring(0, u.length() - 1);
         if (!u.startsWith("http://") && !u.startsWith("https://")) {
@@ -52,6 +57,7 @@ public final class JenkinsSource implements UpdateSource {
         }
         this.jobUrl = u;
         this.artifactFilter = artifactFilter != null ? artifactFilter : DEFAULT_ARTIFACT_FILTER;
+        this.artifactPattern = artifactPattern != null && !artifactPattern.isBlank() ? artifactPattern : null;
     }
 
     /**
@@ -70,7 +76,7 @@ public final class JenkinsSource implements UpdateSource {
     public UpdateInfo fetchLatest(SourceContext ctx) throws Exception {
         String json = ctx.http().get(jobUrl
                 + "/lastSuccessfulBuild/api/json?tree=number,url,result,timestamp,artifacts[fileName,relativePath]");
-        UpdateInfo info = parse(json, artifactFilter);
+        UpdateInfo info = parse(json, artifactFilter, jobUrl);
         if (info == null) {
             throw new IllegalStateException("Jenkins job " + jobUrl
                     + " has no successful build with a matching .jar artifact");
@@ -80,6 +86,15 @@ public final class JenkinsSource implements UpdateSource {
 
     /** Parse a {@code lastSuccessfulBuild/api/json} payload. Null when no artifact matches. */
     static UpdateInfo parse(String json, Predicate<String> artifactFilter) {
+        return parse(json, artifactFilter, null);
+    }
+
+    /**
+     * Parse a {@code lastSuccessfulBuild/api/json} payload, pinning download and
+     * page URLs to {@code baseJobUrl} when supplied so a misconfigured or spoofed
+     * {@code build.url} cannot redirect requests to another host.
+     */
+    static UpdateInfo parse(String json, Predicate<String> artifactFilter, String baseJobUrl) {
         String body = json == null ? "" : json.trim();
         // Some Jenkins servers block anonymous API access (a proxy rule on
         // ci.citizensnpcs.co, a Cloudflare challenge on ci.dmulloy2.net) and
@@ -110,10 +125,18 @@ public final class JenkinsSource implements UpdateSource {
         if (artifact == null) return null;
 
         String fileName = artifact.get("fileName").getAsString();
-        String buildUrl = build.get("url").getAsString();
-        if (!buildUrl.endsWith("/")) buildUrl += "/";
+        long buildNumber = build.get("number").getAsLong();
+        String buildUrl;
+        if (baseJobUrl != null && !baseJobUrl.isBlank()) {
+            String base = baseJobUrl.trim();
+            while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+            buildUrl = base + "/" + buildNumber + "/";
+        } else {
+            buildUrl = build.get("url").getAsString();
+            if (!buildUrl.endsWith("/")) buildUrl += "/";
+        }
         String downloadUrl = buildUrl + "artifact/" + encodePath(artifact.get("relativePath").getAsString());
-        String version = deriveVersion(fileName, build.get("number").getAsLong());
+        String version = deriveVersion(fileName, buildNumber);
         // No checksums and always a restart: CI builds carry no publisher metadata.
         // Jenkins does report when the build ran, in epoch milliseconds.
         return new UpdateInfo(version, "", downloadUrl, fileName, Map.of(), -1, true, buildUrl,
@@ -132,8 +155,14 @@ public final class JenkinsSource implements UpdateSource {
             base = base.substring(0, base.length() - 4);
         }
         for (int i = 1; i < base.length(); i++) {
-            if (base.charAt(i - 1) == '-' && Character.isDigit(base.charAt(i))) {
-                return base.substring(i);
+            if (base.charAt(i - 1) == '-') {
+                char c = base.charAt(i);
+                if (Character.isDigit(c)) {
+                    return base.substring(i);
+                }
+                if ((c == 'v' || c == 'V') && i + 1 < base.length() && Character.isDigit(base.charAt(i + 1))) {
+                    return base.substring(i + 1);
+                }
             }
         }
         return Long.toString(buildNumber);
@@ -152,7 +181,7 @@ public final class JenkinsSource implements UpdateSource {
 
     @Override
     public String cacheKey() {
-        return "jenkins:" + jobUrl;
+        return "jenkins:" + jobUrl + (artifactPattern != null ? ":" + artifactPattern : "");
     }
 
     @Override

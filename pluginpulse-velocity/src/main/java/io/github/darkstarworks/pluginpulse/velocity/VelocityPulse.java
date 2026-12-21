@@ -9,6 +9,8 @@ import io.github.darkstarworks.pluginpulse.engine.SourceConfig;
 import io.github.darkstarworks.pluginpulse.source.UpdateSource;
 import net.kyori.adventure.text.Component;
 import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.BaseConstructor;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 import java.io.InputStream;
 import java.io.Reader;
@@ -98,6 +100,9 @@ public final class VelocityPulse {
                 holdHours = update.number("hold-new-updates-hours", holdHours);
             }
             UpdateMode mode = SourceConfig.parseMode(modeName);
+            if (!SourceConfig.isKnownMode(modeName)) {
+                log.warn("PluginPulse: unknown mode '{}', using 'notify'.", modeName);
+            }
             if (mode == null) return null;
 
             builder.mode(mode)
@@ -118,11 +123,17 @@ public final class VelocityPulse {
             // "track" is left out on purpose: it follows the backend's Minecraft
             // version, and one proxy serves every version.
             if (cfg.has("require-hash")) builder.requireHash(cfg.bool("require-hash", true));
+            if (cfg.has("backup-retention")) builder.backupRetention((int) cfg.number("backup-retention", 3L));
+            String changelogUrl = cfg.string("changelog-url");
+            if (changelogUrl != null) builder.changelogUrl(changelogUrl);
             if (cfg.bool("hot-reload", false)) {
                 log.info("PluginPulse: Velocity can't swap a plugin while it runs, so updates are installed "
                         + "when the proxy shuts down instead of with hot-reload.");
             }
 
+            if (UPDATERS.containsKey(plugin)) {
+                shutdown(plugin);
+            }
             VelocityUpdater updater = builder.build();
             updater.start();
             UPDATERS.put(plugin, updater);
@@ -159,15 +170,31 @@ public final class VelocityPulse {
     }
 
     static Map<?, ?> load(String yaml) {
-        Object parsed = new Yaml().load(yaml);
+        Object parsed = safeYaml().load(yaml);
         return parsed instanceof Map<?, ?> m ? m : Map.of();
+    }
+
+    /** Create a SafeConstructor Yaml compatible with both SnakeYAML 1.x (Velocity) and 2.x. */
+    private static Yaml safeYaml() {
+        try {
+            return new Yaml((BaseConstructor) SafeConstructor.class.getConstructor().newInstance());
+        } catch (ReflectiveOperationException ignored) {
+            try {
+                Class<?> loaderOptionsClass = Class.forName("org.yaml.snakeyaml.LoaderOptions");
+                Object options = loaderOptionsClass.getConstructor().newInstance();
+                return new Yaml((BaseConstructor) SafeConstructor.class
+                        .getConstructor(loaderOptionsClass).newInstance(options));
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("Could not initialize SafeConstructor for SnakeYAML", e);
+            }
+        }
     }
 
     /** The {@code update:} section of the host's config.yml, or null. */
     private static ConfigView hostOverrides(Path file) {
         if (!Files.isRegularFile(file)) return null;
         try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-            Object parsed = new Yaml().load(reader);
+            Object parsed = safeYaml().load(reader);
             return parsed instanceof Map<?, ?> m ? ConfigView.of(m).section("update") : null;
         } catch (Exception e) {
             return null;

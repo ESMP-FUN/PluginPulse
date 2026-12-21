@@ -24,4 +24,10 @@ class VelocityUpdaterTest {
         assertEquals("x", VelocityPulse.load("modrinth: x\nmode: notify\n").get("modrinth"));
         assertEquals(0, VelocityPulse.load("").size());
     }
+
+    @Test
+    void unsafeYamlTagsAreRejected() {
+        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+                () -> VelocityPulse.load("bad: !!java.net.URL [\"http://example.com\"]"));
+    }
 }

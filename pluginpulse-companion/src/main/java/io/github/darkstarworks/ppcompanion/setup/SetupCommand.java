@@ -49,11 +49,11 @@ public final class SetupCommand {
     /** {@code args} start after the word "setup". */
     public void execute(CommandSender sender, String[] args) {
         if (!sender.hasPermission(SetupReminderService.PERMISSION)) {
-            texts.send(sender, "no-permission");
+            texts.send(sender, "setup.no-permission");
             return;
         }
         if (!(sender instanceof Player player)) {
-            texts.send(sender, "player-only");
+            texts.send(sender, "setup.player-only");
             return;
         }
         String action = args.length == 0 ? "start" : args[0].toLowerCase(Locale.ROOT);
@@ -82,7 +82,7 @@ public final class SetupCommand {
                 int index = stepArg(player, args);
                 if (index < 0) return;
                 if (args.length < 3) {
-                    texts.send(player, "missing-option");
+                    texts.send(player, "setup.missing-option");
                     return;
                 }
                 if (controller.stepAt(index) instanceof SetupStep.Choice choice) {
@@ -104,13 +104,13 @@ public final class SetupCommand {
                 if (index < 0) return;
                 controller.jumpTo(player.getUniqueId(), index);
                 controller.pause(player.getUniqueId());
-                texts.send(player, "paused");
+                texts.send(player, "setup.paused");
             }
             case "stop" -> {
                 controller.stop(player.getUniqueId());
-                texts.send(player, "stopped");
+                texts.send(player, "setup.stopped");
             }
-            default -> texts.send(player, "usage");
+            default -> texts.send(player, "setup.usage");
         }
     }
 
@@ -125,7 +125,7 @@ public final class SetupCommand {
             }
         }
         if (index < 0 || index >= controller.stepCount()) {
-            texts.send(player, "invalid-step");
+            texts.send(player, "setup.invalid-step");
             return -1;
         }
         return index;

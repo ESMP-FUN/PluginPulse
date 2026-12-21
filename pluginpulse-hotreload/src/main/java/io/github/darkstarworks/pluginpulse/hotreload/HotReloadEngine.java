@@ -83,12 +83,7 @@ public final class HotReloadEngine implements ReloadEngine {
         // Paper remaps plugin jars into <plugins>/.paper-remapped/<name>; the
         // cache can serve the OLD bytes for the swapped-in jar since the
         // filename is unchanged. Drop the cached copy so it re-remaps.
-        try {
-            Path remapped = liveJar.getParent().resolve(".paper-remapped").resolve(liveJar.getFileName().toString());
-            Files.deleteIfExists(remapped);
-        } catch (IOException e) {
-            logger.fine("Could not clear remap cache: " + e.getMessage());
-        }
+        clearRemapCache(liveJar, logger);
 
         try {
             loadAndEnable(liveJar, logger);
@@ -96,6 +91,15 @@ public final class HotReloadEngine implements ReloadEngine {
         } catch (Exception loadFailure) {
             logger.log(Level.SEVERE, "New version of " + name + " failed to load, rolling back", loadFailure);
             rollback(liveJar, backupJar, name, logger, loadFailure);
+        }
+    }
+
+    private static void clearRemapCache(Path liveJar, Logger logger) {
+        try {
+            Path remapped = liveJar.getParent().resolve(".paper-remapped").resolve(liveJar.getFileName().toString());
+            Files.deleteIfExists(remapped);
+        } catch (IOException e) {
+            logger.fine("Could not clear remap cache: " + e.getMessage());
         }
     }
 
@@ -118,6 +122,7 @@ public final class HotReloadEngine implements ReloadEngine {
                     + " failed and no backup is available, reinstall manually", cause);
         }
         Files.copy(backupJar, liveJar, StandardCopyOption.REPLACE_EXISTING);
+        clearRemapCache(liveJar, logger);
         try {
             loadAndEnable(liveJar, logger);
             logger.warning("Rolled " + name + " back to the previous version after a failed hot reload.");

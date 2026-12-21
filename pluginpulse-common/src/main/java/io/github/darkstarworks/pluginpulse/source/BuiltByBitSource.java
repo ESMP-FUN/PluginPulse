@@ -6,6 +6,8 @@ import com.google.gson.JsonParser;
 import io.github.darkstarworks.pluginpulse.UpdateInfo;
 
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 /**
@@ -35,7 +37,8 @@ public final class BuiltByBitSource implements UpdateSource {
         if (token == null || token.isBlank()) {
             throw new IOException("builtbybit needs builtbybit-token (the API rejects anonymous requests)");
         }
-        String json = ctx.http().get(API + "/resources/" + resourceId + "/versions/latest",
+        String encodedId = URLEncoder.encode(resourceId, StandardCharsets.UTF_8).replace("+", "%20");
+        String json = ctx.http().get(API + "/resources/" + encodedId + "/versions/latest",
                 Map.of("Authorization", authHeader(token)));
         return parse(json, resourceId);
     }
@@ -46,7 +49,13 @@ public final class BuiltByBitSource implements UpdateSource {
     }
 
     static UpdateInfo parse(String json, String resourceId) throws IOException {
-        JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+        String body = json == null ? "" : json.trim();
+        if (!body.startsWith("{")) {
+            throw new IOException("BuiltByBit answered with "
+                    + (body.startsWith("<") ? "an HTML page" : "something that isn't JSON")
+                    + " instead of version data.");
+        }
+        JsonObject root = JsonParser.parseString(body).getAsJsonObject();
         JsonElement data = root.get("data");
         if (data == null || !data.isJsonObject()) {
             JsonElement error = root.get("error");
@@ -55,6 +64,9 @@ public final class BuiltByBitSource implements UpdateSource {
                     ? ": " + error.getAsJsonObject().get("message").getAsString() : ""));
         }
         JsonObject v = data.getAsJsonObject();
+        if (!v.has("name") || v.get("name").isJsonNull()) {
+            throw new IOException("BuiltByBit returned a version entry without a name.");
+        }
         String version = v.get("name").getAsString().trim();
         long published = PublishTime.UNKNOWN;
         if (v.has("release_date") && !v.get("release_date").isJsonNull()) {

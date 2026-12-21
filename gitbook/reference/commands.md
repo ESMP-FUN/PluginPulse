@@ -14,7 +14,7 @@ asked for, `all` works too, and is the same as leaving the name out.
 | `/pluginpulse restore [plugin]` | Gets the version from before the last update ready for the next restart |
 | `/pluginpulse ignore <plugin> <version>` | No more messages about that version |
 | `/pluginpulse unignore <plugin> <version>` | Takes a version off the ignore list |
-| `/pluginpulse reload` | Reads `config.yml` again |
+| `/pluginpulse reload` | Reads `config.yml` and `messages.yml` again |
 | `/pluginpulse setup` | Opens the setup tour; `/pluginpulse setup continue` carries on after a Pause |
 
 ## Proxy commands

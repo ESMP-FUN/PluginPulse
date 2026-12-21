@@ -77,7 +77,8 @@ final class Instrumenter {
                 return new AdviceAdapter(ASM9, mv, access, name, descriptor) {
                     @Override
                     protected void onMethodExit(int opcode) {
-                        // Append bootstrap(this) at each normal/throw exit.
+                        // Append bootstrap(this) only on normal returns, not when onEnable throws.
+                        if (opcode == ATHROW) return;
                         loadThis();
                         visitMethodInsn(INVOKESTATIC, pulse, "bootstrap",
                                 "(L" + JAVA_PLUGIN + ";)" + updaterDesc, false);

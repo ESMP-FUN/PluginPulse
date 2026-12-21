@@ -24,6 +24,7 @@ public final class HangarSource implements UpdateSource {
     private static final String API = "https://hangar.papermc.io/api/v1";
 
     private final String projectSlug;
+    private final String configuredOwner;
     private final String platform; // PAPER, VELOCITY, WATERFALL
 
     public HangarSource(String projectSlug) {
@@ -31,46 +32,76 @@ public final class HangarSource implements UpdateSource {
     }
 
     public HangarSource(String projectSlug, String platform) {
-        this.projectSlug = projectSlug;
+        String trimmed = projectSlug == null ? "" : projectSlug.trim();
+        while (trimmed.endsWith("/")) trimmed = trimmed.substring(0, trimmed.length() - 1);
+        int slash = trimmed.lastIndexOf('/');
+        if (slash >= 0) {
+            String owner = trimmed.substring(0, slash).trim();
+            int prevSlash = owner.lastIndexOf('/');
+            this.configuredOwner = prevSlash >= 0 ? owner.substring(prevSlash + 1).trim() : (owner.isEmpty() ? null : owner);
+            this.projectSlug = trimmed.substring(slash + 1).trim();
+        } else {
+            this.configuredOwner = null;
+            this.projectSlug = trimmed;
+        }
         this.platform = platform.toUpperCase(Locale.ROOT);
     }
 
     @Override
     public UpdateInfo fetchLatest(SourceContext ctx) throws Exception {
+        String encodedSlug = URLEncoder.encode(projectSlug, StandardCharsets.UTF_8).replace("+", "%20");
         // Newest release on the default channel with a file for this platform,
         // built for this server's Minecraft version when that is known. A proxy
         // has no Minecraft version, but still needs the filter: the plain latest
-        // release can be one that ships no Velocity file. Empty when the project
-        // renamed that channel or doesn't list the version, and then the plain
-        // latest release is used.
-        if (ctx.serverVersion() != null || !"PAPER".equals(platform)) {
-            String list = ctx.http().get(API + "/projects/" + projectSlug + "/versions?limit=1&offset=0"
+        // release can be one that ships no Velocity file.
+        if (ctx.serverVersion() != null) {
+            String list = ctx.http().get(API + "/projects/" + encodedSlug + "/versions?limit=1&offset=0"
                     + "&channel=Release&platform=" + platform
-                    + (ctx.serverVersion() != null
-                    ? "&platformVersion=" + URLEncoder.encode(ctx.serverVersion(), StandardCharsets.UTF_8) : ""));
+                    + "&platformVersion=" + URLEncoder.encode(ctx.serverVersion(), StandardCharsets.UTF_8));
             JsonArray result = JsonParser.parseString(list).getAsJsonObject().getAsJsonArray("result");
             if (result != null && !result.isEmpty()) {
-                return parse(result.get(0).getAsJsonObject(), platform, projectSlug);
+                return parse(result.get(0).getAsJsonObject(), platform, projectSlug, configuredOwner);
             }
         }
-        String latest = ctx.http().get(API + "/projects/" + projectSlug + "/latestrelease").trim();
-        String json = ctx.http().get(API + "/projects/" + projectSlug + "/versions/"
+        // Try the newest Release for this platform even if the exact Minecraft version wasn't listed.
+        String list = ctx.http().get(API + "/projects/" + encodedSlug + "/versions?limit=1&offset=0"
+                + "&channel=Release&platform=" + platform);
+        JsonArray result = JsonParser.parseString(list).getAsJsonObject().getAsJsonArray("result");
+        if (result != null && !result.isEmpty()) {
+            return parse(result.get(0).getAsJsonObject(), platform, projectSlug, configuredOwner);
+        }
+        String latest = ctx.http().get(API + "/projects/" + encodedSlug + "/latestrelease").trim();
+        String json = ctx.http().get(API + "/projects/" + encodedSlug + "/versions/"
                 + URLEncoder.encode(latest, StandardCharsets.UTF_8).replace("+", "%20"));
-        return parse(json, platform, projectSlug);
+        return parse(JsonParser.parseString(json).getAsJsonObject(), platform, projectSlug, configuredOwner);
     }
 
     static UpdateInfo parse(String json, String platform, String projectSlug) {
-        return parse(JsonParser.parseString(json).getAsJsonObject(), platform, projectSlug);
+        return parse(JsonParser.parseString(json).getAsJsonObject(), platform, projectSlug, null);
     }
 
     static UpdateInfo parse(JsonObject v, String platform, String projectSlug) {
+        return parse(v, platform, projectSlug, null);
+    }
+
+    static UpdateInfo parse(JsonObject v, String platform, String projectSlug, String configuredOwner) {
         String version = v.get("name").getAsString();
         String changelog = v.has("description") && !v.get("description").isJsonNull()
                 ? v.get("description").getAsString() : "";
-        String author = v.has("author") && !v.get("author").isJsonNull()
-                ? v.get("author").getAsString() : null;
+        String owner = null;
+        if (v.has("namespace") && v.get("namespace").isJsonObject()) {
+            JsonObject ns = v.getAsJsonObject("namespace");
+            if (ns.has("owner") && !ns.get("owner").isJsonNull()) {
+                owner = ns.get("owner").getAsString();
+            }
+        }
+        if (owner == null) owner = configuredOwner;
+        if (owner == null && v.has("author") && !v.get("author").isJsonNull()) {
+            owner = v.get("author").getAsString();
+        }
 
         String downloadUrl = null;
+        String externalPageFallback = null;
         String fileName = null;
         long size = -1;
         Map<String, String> hashes = Map.of();
@@ -80,22 +111,40 @@ public final class HangarSource implements UpdateSource {
             if (dl.has("downloadUrl") && !dl.get("downloadUrl").isJsonNull()) {
                 downloadUrl = dl.get("downloadUrl").getAsString();
             } else if (dl.has("externalUrl") && !dl.get("externalUrl").isJsonNull()) {
-                downloadUrl = dl.get("externalUrl").getAsString();
+                String ext = dl.get("externalUrl").getAsString();
+                if (looksLikeJarUrl(ext)) {
+                    downloadUrl = ext;
+                } else {
+                    externalPageFallback = ext;
+                }
             }
             JsonObject fileInfo = dl.getAsJsonObject("fileInfo");
             if (fileInfo != null) {
-                fileName = fileInfo.get("name").getAsString();
-                if (fileInfo.has("sizeBytes")) size = fileInfo.get("sizeBytes").getAsLong();
+                if (fileInfo.has("name") && !fileInfo.get("name").isJsonNull()) {
+                    fileName = fileInfo.get("name").getAsString();
+                }
+                if (fileInfo.has("sizeBytes") && !fileInfo.get("sizeBytes").isJsonNull()) {
+                    size = fileInfo.get("sizeBytes").getAsLong();
+                }
                 if (fileInfo.has("sha256Hash") && !fileInfo.get("sha256Hash").isJsonNull()) {
                     hashes = Map.of("sha256", fileInfo.get("sha256Hash").getAsString());
                 }
             }
         }
-        String pageUrl = author != null
-                ? "https://hangar.papermc.io/" + author + "/" + projectSlug
-                : "https://hangar.papermc.io/projects/" + projectSlug;
+        String pageUrl = owner != null
+                ? "https://hangar.papermc.io/" + owner + "/" + projectSlug
+                : (externalPageFallback != null ? externalPageFallback
+                : "https://hangar.papermc.io/projects/" + projectSlug);
         return new UpdateInfo(version, changelog, downloadUrl, fileName, hashes, size, true, pageUrl,
                 PublishTime.from(v, "createdAt"));
+    }
+
+    private static boolean looksLikeJarUrl(String url) {
+        int q = url.indexOf('?');
+        String path = q >= 0 ? url.substring(0, q) : url;
+        int hash = path.indexOf('#');
+        if (hash >= 0) path = path.substring(0, hash);
+        return path.toLowerCase(Locale.ROOT).endsWith(".jar");
     }
 
     @Override

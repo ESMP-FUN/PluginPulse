@@ -30,25 +30,36 @@
     return out;
   }
 
-  /** Replace every occurrence of needle with repl in a byte array (ASCII-safe). */
+  /** Replace every occurrence of needle with repl in a byte array (ASCII-safe, fast path when absent). */
   function replaceBytes(hay, needle, repl) {
-    if (needle.length === 0) return hay;
+    if (needle.length === 0 || hay.length < needle.length) return hay;
+    let firstMatch = -1;
+    for (let i = 0; i <= hay.length - needle.length; i++) {
+      let match = true;
+      for (let j = 0; j < needle.length; j++) {
+        if (hay[i + j] !== needle[j]) { match = false; break; }
+      }
+      if (match) { firstMatch = i; break; }
+    }
+    if (firstMatch < 0) return hay;
     const parts = [];
-    let i = 0;
+    let spanStart = 0;
+    let i = firstMatch;
     while (i <= hay.length - needle.length) {
       let match = true;
       for (let j = 0; j < needle.length; j++) {
         if (hay[i + j] !== needle[j]) { match = false; break; }
       }
       if (match) {
+        if (i > spanStart) parts.push(hay.subarray(spanStart, i));
         parts.push(repl);
         i += needle.length;
+        spanStart = i;
       } else {
-        parts.push(hay.subarray(i, i + 1));
         i += 1;
       }
     }
-    if (i < hay.length) parts.push(hay.subarray(i));
+    if (spanStart < hay.length) parts.push(hay.subarray(spanStart));
     return concat(parts);
   }
 
@@ -97,6 +108,7 @@
     for (const e of parsed.entries) {
       if (e.tag === 1) {
         const len = e.data.length;
+        if (len > 0xffff) throw new Error('Constant pool UTF-8 entry exceeds 65535 bytes');
         parts.push(new Uint8Array([1, (len >> 8) & 0xff, len & 0xff]), e.data);
       } else {
         parts.push(new Uint8Array([e.tag]), e.raw);
@@ -261,6 +273,7 @@
     const pulseClass = ref(7, utf8(relocInternal + '/velocity/VelocityPulse'));
     const bootstrap = ref(10, pulseClass, ref(12, utf8('bootstrap'),
       utf8('(' + proxyDesc + 'Ljava/lang/Object;)L' + relocInternal + '/velocity/VelocityUpdater;')));
+    if (next > 0xffff) throw new Error('Constant pool overflow while adding Velocity hook');
 
     const annotation = (type) => [...u2(rva), ...u4(6), ...u2(1), ...u2(type), ...u2(0)];
     const field = [...u2(0x0002), ...u2(fieldName), ...u2(fieldDesc), ...u2(1), ...annotation(injectType)];

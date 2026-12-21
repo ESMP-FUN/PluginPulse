@@ -5,6 +5,8 @@ import io.github.darkstarworks.pluginpulse.UpdateInfo;
 import io.github.darkstarworks.pluginpulse.UpdateMode;
 import io.github.darkstarworks.pluginpulse.download.BackupManager;
 import io.github.darkstarworks.pluginpulse.download.DownloadPipeline;
+import io.github.darkstarworks.pluginpulse.i18n.MessageResolver;
+import io.github.darkstarworks.pluginpulse.notify.NoticeTemplates;
 import io.github.darkstarworks.pluginpulse.source.HttpSupport;
 import io.github.darkstarworks.pluginpulse.source.SourceContext;
 import io.github.darkstarworks.pluginpulse.source.UpdateSource;
@@ -15,6 +17,7 @@ import io.github.darkstarworks.pluginpulse.version.Version;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -50,6 +53,7 @@ public abstract class UpdateEngine<S> {
     private final String serverVersion;
     private final boolean requireHash;
     private final int backupRetention;
+    protected final MessageResolver messages;
     private final HttpSupport http;
     private final Path stateDir;
     private final IgnoreStore state;
@@ -64,6 +68,7 @@ public abstract class UpdateEngine<S> {
     private volatile Map<String, String> downloadHeaders = Map.of();
     private volatile String stagedVersion;
     private final AtomicBoolean staging = new AtomicBoolean();
+    private final AtomicBoolean applying = new AtomicBoolean();
     /** One check at a time; the schedule is only touched by whoever holds this. */
     private final AtomicBoolean checking = new AtomicBoolean();
     private final String cacheKey;
@@ -92,8 +97,12 @@ public abstract class UpdateEngine<S> {
         this.serverVersion = s.serverVersion();
         this.requireHash = s.requireHash();
         this.backupRetention = s.backupRetention();
+        this.messages = s.messages();
         String contact = s.userAgentContact() != null ? " (" + s.userAgentContact() + ")" : "";
-        this.http = new HttpSupport("pluginpulse/" + s.pluginName() + "/" + s.currentVersion() + contact);
+        String userAgent = "pluginpulse/" + s.pluginName() + "/" + s.currentVersion() + contact;
+        this.http = s.sharedClient() != null
+                ? new HttpSupport(userAgent, s.sharedClient())
+                : new HttpSupport(userAgent);
         this.stateDir = dataDirectory.resolve("pluginpulse");
         this.state = new IgnoreStore(stateDir.resolve("state.json"), logger);
         this.pendingStore = new PendingUpdateStore(stateDir.resolve("pending-update.json"), logger);
@@ -128,6 +137,35 @@ public abstract class UpdateEngine<S> {
     protected abstract boolean hasPermission(S sender, String permission);
 
     protected abstract void sendPlain(S sender, String message);
+
+    /** Raw Minecraft/platform locale tag for {@code sender}, or {@code null} for console or unknown. */
+    protected String senderLocale(S sender) {
+        return null;
+    }
+
+    /** True when the platform renders MiniMessage tags for players. */
+    protected boolean useRichFormatting() {
+        return false;
+    }
+
+    /** Escape an untrusted argument for rich output (defaults to plain sanitization). */
+    protected String escapeRichArg(String value) {
+        return NoticeTemplates.safePlain(value);
+    }
+
+    /** Send a localized message using {@link #messages} when configured, else {@code fallback}. */
+    protected void sendFormatted(S sender, String key, String fallback,
+                                 Map<String, String> rawArgs, Map<String, String> trustedArgs) {
+        if (messages == null) {
+            Map<String, String> merged = new java.util.LinkedHashMap<>();
+            if (rawArgs != null) rawArgs.forEach((k, v) -> merged.put(k, NoticeTemplates.safePlain(v)));
+            if (trustedArgs != null) merged.putAll(trustedArgs);
+            sendPlain(sender, MessageResolver.replacePlaceholders(fallback, merged));
+            return;
+        }
+        sendPlain(sender, messages.formatPlain(
+                key, fallback, senderLocale(sender), rawArgs, trustedArgs, NoticeTemplates::stripTags));
+    }
 
     protected abstract S console();
 
@@ -204,6 +242,16 @@ public abstract class UpdateEngine<S> {
             }
             return;
         }
+        UpdateInfo held = heldUpdate;
+        if (held != null && System.currentTimeMillis() >= heldUntilEpochMs) {
+            if (!checking.compareAndSet(false, true)) return;
+            try {
+                handleResult(evaluate(held), true, null);
+            } finally {
+                checking.set(false);
+            }
+            return;
+        }
         if (schedule.due(System.currentTimeMillis())) runCheck(true, null);
     }
 
@@ -239,12 +287,38 @@ public abstract class UpdateEngine<S> {
         return !stopped && pluginEnabled();
     }
 
-    private void reply(S sender, String message) {
-        sendPlain(sender, pluginName + ": " + message);
-    }
-
     private static String capitalize(String s) {
         return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
+    }
+
+    private String formatEngineText(String key, String fallback, String locale, boolean rich,
+                                    Map<String, String> rawArgs, Map<String, String> trustedArgs) {
+        if (messages == null) {
+            Map<String, String> merged = new java.util.LinkedHashMap<>();
+            if (rawArgs != null) rawArgs.forEach((k, v) -> merged.put(k, NoticeTemplates.safePlain(v)));
+            if (trustedArgs != null) merged.putAll(trustedArgs);
+            return MessageResolver.replacePlaceholders(fallback, merged);
+        }
+        if (rich && useRichFormatting()) {
+            return messages.formatEscaped(key, fallback, locale, rawArgs, trustedArgs, this::escapeRichArg);
+        }
+        return messages.formatPlain(key, fallback, locale, rawArgs, trustedArgs, NoticeTemplates::stripTags);
+    }
+
+    private String errorText(Throwable error, String locale, boolean rich) {
+        if (error != null && error.getMessage() != null && !error.getMessage().isBlank()) {
+            return error.getMessage();
+        }
+        return formatEngineText("engine.unknown-error", "unknown error", locale, rich, Map.of(), Map.of());
+    }
+
+    private enum StageStatus {
+        ALREADY_IN_PROGRESS,
+        DOWNLOADED,
+        FAILED
+    }
+
+    private record StageOutcome(StageStatus status, String errorMessage) {
     }
 
     // ==== Subcommand ====
@@ -265,25 +339,31 @@ public abstract class UpdateEngine<S> {
             case "download", "install" -> downloadAndStage(sender);
             case "ignore" -> {
                 if (args.length < 2) {
-                    sendPlain(sender, "Usage: update ignore <version>");
+                    sendFormatted(sender, "engine.usage-ignore", "Usage: update ignore <version>", Map.of(), Map.of());
                 } else {
                     ignoreVersion(args[1]);
-                    sendPlain(sender, "Ignoring version " + args[1] + " (until a newer release).");
+                    sendFormatted(sender, "engine.ignored-version",
+                            "Ignoring version {version} (until a newer release).",
+                            Map.of("version", args[1]), Map.of());
                 }
             }
             case "unignore" -> {
                 if (args.length < 2) {
-                    sendPlain(sender, "Usage: update unignore <version>");
+                    sendFormatted(sender, "engine.usage-unignore", "Usage: update unignore <version>", Map.of(), Map.of());
                 } else {
                     unignoreVersion(args[1]);
-                    sendPlain(sender, "No longer ignoring version " + args[1] + ".");
+                    sendFormatted(sender, "engine.unignored-version",
+                            "No longer ignoring version {version}.",
+                            Map.of("version", args[1]), Map.of());
                 }
             }
             case "restore" -> restoreBackup(sender);
             case "apply", "reload" -> applyNow(sender);
-            case "status" -> sendPlain(sender, "Status: " + statusLine());
-            default -> sendPlain(sender,
-                    "Unknown update action. Try: check, download, apply, ignore <version>, unignore <version>, restore, status");
+            case "status" -> sendFormatted(sender, "engine.status-prefix", "Status: {status}",
+                    Map.of(), Map.of("status", statusLine(senderLocale(sender), useRichFormatting())));
+            default -> sendFormatted(sender, "engine.unknown-action",
+                    "Unknown update action. Try: check, download, apply, ignore <version>, unignore <version>, restore, status",
+                    Map.of(), Map.of());
         }
         return true;
     }
@@ -294,18 +374,38 @@ public abstract class UpdateEngine<S> {
     public void checkNow(S sender) {
         if (stopped) return;
         if (checking.get()) {
-            reply(sender, "a check is already running. Try again in a moment.");
+            sendFormatted(sender, "engine.check-running",
+                    "{plugin}: a check is already running. Try again in a moment.",
+                    Map.of("plugin", pluginName), Map.of());
             return;
         }
         runAsync(() -> guarded(() -> runCheck(false, result -> runGlobal(() -> {
+            String locale = senderLocale(sender);
+            boolean rich = useRichFormatting();
             switch (result.status()) {
-                case UPDATE_AVAILABLE -> noticeAvailable(sender, result.info());
-                case HELD -> reply(sender, holdNotice());
-                case IGNORED -> reply(sender, "the latest version, " + result.info().version()
-                        + ", is on your ignore list. You have " + currentVersion + ".");
-                case UP_TO_DATE -> sendPlain(sender, pluginName + " is up to date (" + currentVersion + ").");
-                case FAILED -> reply(sender, "the update check failed: "
-                        + (result.error() != null ? result.error().getMessage() : "unknown error"));
+                case UPDATE_AVAILABLE -> {
+                    if (mode == UpdateMode.AUTO_STAGE
+                            && result.info().version().equalsIgnoreCase(stagedVersion)) {
+                        // Already staged and announced (or hot-reloaded) during the check.
+                        return;
+                    }
+                    noticeAvailable(sender, result.info());
+                }
+                case HELD -> {
+                    String notice = holdNotice(locale, rich);
+                    sendFormatted(sender, "engine.check-held", "{plugin}: {notice}",
+                            Map.of("plugin", pluginName), Map.of("notice", notice == null ? "" : notice));
+                }
+                case IGNORED -> sendFormatted(sender, "engine.check-ignored",
+                        "{plugin}: the latest version, {latest}, is on your ignore list. You have {current}.",
+                        Map.of("plugin", pluginName, "latest", result.info().version(), "current", currentVersion),
+                        Map.of());
+                case UP_TO_DATE -> sendFormatted(sender, "engine.check-up-to-date",
+                        "{plugin} is up to date ({current}).",
+                        Map.of("plugin", pluginName, "current", currentVersion), Map.of());
+                case FAILED -> sendFormatted(sender, "engine.check-failed",
+                        "{plugin}: the update check failed: {error}",
+                        Map.of("plugin", pluginName, "error", errorText(result.error(), locale, rich)), Map.of());
             }
         }))));
     }
@@ -324,8 +424,14 @@ public abstract class UpdateEngine<S> {
             pendingStore.clear();
             return;
         }
+        if (pending.bootId() != 0L && pending.bootId() == PendingUpdateStore.currentBootId()) {
+            // Same JVM process (companion reload): the server has not restarted yet.
+            stagedVersion = pending.stagedVersion();
+            return;
+        }
         int attempts = pending.attempts() + 1;
-        pendingStore.save(new PendingUpdateStore.Pending(pending.stagedVersion(), pending.backupPath(), attempts));
+        pendingStore.save(new PendingUpdateStore.Pending(
+                pending.stagedVersion(), pending.backupPath(), attempts, PendingUpdateStore.currentBootId()));
         stagedVersion = pending.stagedVersion();
         logger().warning("A staged update to " + pending.stagedVersion() + " has not applied after "
                 + attempts + " boot(s); still running " + currentVersion + ". " + stagedNotAppliedHint());
@@ -368,7 +474,8 @@ public abstract class UpdateEngine<S> {
                 // A download an admin started by hand is still running: leave it to finish.
                 if (!info.version().equalsIgnoreCase(stagedVersion) && !staging.get()) {
                     logger().info("Auto-staging update " + info.version() + "...");
-                    logger().info(stage(info));
+                    StageOutcome outcome = stage(info);
+                    logger().info(stageConsoleMessage(info, outcome));
                     if (info.version().equalsIgnoreCase(stagedVersion)) {
                         announcedVersion = info.version();
                         if (canHotReloadNow()) {
@@ -506,29 +613,56 @@ public abstract class UpdateEngine<S> {
         // mode offers a "download in the background" button, and clicking it is a
         // clear opt-in. Only silent CHECK_ONLY (and off) refuse.
         if (!mode.atLeast(UpdateMode.NOTIFY)) {
-            reply(sender, "downloads are disabled (mode " + mode + ").");
+            sendFormatted(sender, "engine.downloads-disabled",
+                    "{plugin}: downloads are disabled (mode {mode}).",
+                    Map.of("plugin", pluginName, "mode", String.valueOf(mode)), Map.of());
             return;
         }
         // An admin who types the download command outrides the settle-in wait,
         // they asked for this version by hand, so give it to them.
         UpdateInfo info = pendingUpdate != null ? pendingUpdate : heldUpdate;
         if (info == null) {
-            reply(sender, "no update has been found yet. Run a check first.");
+            sendFormatted(sender, "engine.no-update-found",
+                    "{plugin}: no update has been found yet. Run a check first.",
+                    Map.of("plugin", pluginName), Map.of());
             return;
         }
         if (info.version().equalsIgnoreCase(stagedVersion)) {
-            reply(sender, info.version() + " is already downloaded. To finish, " + applyHint() + ".");
+            String locale = senderLocale(sender);
+            boolean rich = useRichFormatting();
+            sendFormatted(sender, "engine.already-downloaded",
+                    "{plugin}: {version} is already downloaded. To finish, {hint}.",
+                    Map.of("plugin", pluginName, "version", info.version()),
+                    Map.of("hint", applyHint(locale, rich)));
             return;
         }
         if (staging.get()) {
-            reply(sender, "a download is already in progress.");
+            sendFormatted(sender, "engine.download-in-progress",
+                    "{plugin}: a download is already in progress.",
+                    Map.of("plugin", pluginName), Map.of());
             return;
         }
-        reply(sender, "downloading " + info.version() + " in the background...");
+        sendFormatted(sender, "engine.downloading",
+                "{plugin}: downloading {version} in the background...",
+                Map.of("plugin", pluginName, "version", info.version()), Map.of());
         runAsync(() -> guarded(() -> {
-            String message = stage(info);
+            StageOutcome outcome = stage(info);
             runGlobal(() -> {
-                reply(sender, message);
+                String locale = senderLocale(sender);
+                boolean rich = useRichFormatting();
+                switch (outcome.status()) {
+                    case ALREADY_IN_PROGRESS -> sendFormatted(sender, "engine.download-in-progress",
+                            "{plugin}: a download is already in progress.",
+                            Map.of("plugin", pluginName), Map.of());
+                    case DOWNLOADED -> sendFormatted(sender, "engine.downloaded",
+                            "{plugin}: downloaded {version}. To finish, {hint}.",
+                            Map.of("plugin", pluginName, "version", info.version()),
+                            Map.of("hint", applyHint(locale, rich)));
+                    case FAILED -> sendFormatted(sender, "engine.download-failed",
+                            "{plugin}: update failed: {error}",
+                            Map.of("plugin", pluginName, "error", outcome.errorMessage() == null ? "" : outcome.errorMessage()),
+                            Map.of());
+                }
                 // Follow-up "ready to install" notice to every admin (not just the
                 // clicker), telling them whether it hot-reloads or needs a restart.
                 if (info.version().equalsIgnoreCase(stagedVersion)) announceStaged(info);
@@ -547,28 +681,53 @@ public abstract class UpdateEngine<S> {
                 : restartPhrase() + " to apply it";
     }
 
+    private String applyHint(String locale, boolean rich) {
+        if (messages == null) return applyHint();
+        if (canHotReloadNow()) {
+            if (commandRoot != null) {
+                return formatEngineText("engine.apply-hint-reload-cmd",
+                        "apply it now with {command}",
+                        locale, rich, Map.of("command", commandRoot + " update apply"), Map.of());
+            }
+            return formatEngineText("engine.apply-hint-reload",
+                    "apply it now with the apply command",
+                    locale, rich, Map.of(), Map.of());
+        }
+        return formatEngineText("engine.apply-hint-restart",
+                restartPhrase() + " to apply it",
+                locale, rich, Map.of(), Map.of());
+    }
+
     private void announceStaged(UpdateInfo info) {
         boolean canReload = canHotReloadNow();
         noticeStagedConsole(info, canReload);
         forEachAdmin(admin -> noticeStaged(admin, info, canReload));
     }
 
-    /** Stage the given update. Returns a human-readable outcome line. */
-    private String stage(UpdateInfo info) {
+    private String stageConsoleMessage(UpdateInfo info, StageOutcome outcome) {
+        return switch (outcome.status()) {
+            case ALREADY_IN_PROGRESS -> "a download is already in progress.";
+            case DOWNLOADED -> "downloaded " + info.version() + ". To finish, " + applyHint() + ".";
+            case FAILED -> "update failed: " + outcome.errorMessage();
+        };
+    }
+
+    /** Stage the given update. Returns a structured outcome for console or player formatting. */
+    private StageOutcome stage(UpdateInfo info) {
         if (!staging.compareAndSet(false, true)) {
-            return "a download is already in progress.";
+            return new StageOutcome(StageStatus.ALREADY_IN_PROGRESS, null);
         }
         try {
             DownloadPipeline.StagingResult result =
                     buildPipeline().downloadAndStage(info, downloadHeaders, currentJar(), currentVersion);
             pendingStore.save(new PendingUpdateStore.Pending(
-                    info.version(), result.backupFile().toString(), 0));
+                    info.version(), result.backupFile().toString(), 0, PendingUpdateStore.currentBootId()));
             stagedVersion = info.version();
             logger().info("Staged update " + info.version() + " -> " + result.stagedFile());
-            return "downloaded " + info.version() + ". To finish, " + applyHint() + ".";
+            return new StageOutcome(StageStatus.DOWNLOADED, null);
         } catch (Exception e) {
             logger().log(Level.WARNING, "Update staging failed", e);
-            return "update failed: " + e.getMessage();
+            return new StageOutcome(StageStatus.FAILED, e.getMessage());
         } finally {
             staging.set(false);
         }
@@ -581,24 +740,37 @@ public abstract class UpdateEngine<S> {
     public void restoreBackup(S sender) {
         if (stopped) return;
         runAsync(() -> guarded(() -> {
-            String message;
+            Path latest = null;
+            Exception error = null;
             try {
-                Path latest = buildBackupManager().latestBackup();
-                if (latest == null) {
-                    message = "no backups found.";
-                } else {
+                latest = buildBackupManager().latestBackup();
+                if (latest != null) {
                     buildPipeline().stageLocal(latest, currentJar());
                     pendingStore.clear();
                     stagedVersion = null;
-                    message = "the previous version (" + latest.getFileName() + ") is ready. "
-                            + capitalize(restartPhrase()) + " to go back to it.";
                 }
             } catch (Exception e) {
                 logger().log(Level.WARNING, "Backup restore failed", e);
-                message = "restore failed: " + e.getMessage();
+                error = e;
             }
-            String finalMessage = message;
-            runGlobal(() -> reply(sender, finalMessage));
+            Path finalLatest = latest;
+            Exception finalError = error;
+            runGlobal(() -> {
+                if (finalError != null) {
+                    sendFormatted(sender, "engine.restore-failed",
+                            "{plugin}: restore failed: {error}",
+                            Map.of("plugin", pluginName, "error", errorText(finalError, senderLocale(sender), useRichFormatting())),
+                            Map.of());
+                } else if (finalLatest == null) {
+                    sendFormatted(sender, "engine.restore-no-backups",
+                            "{plugin}: no backups found.",
+                            Map.of("plugin", pluginName), Map.of());
+                } else {
+                    sendFormatted(sender, "engine.restore-ready",
+                            "{plugin}: the previous version ({file}) is ready. " + capitalize(restartPhrase()) + " to go back to it.",
+                            Map.of("plugin", pluginName, "file", finalLatest.getFileName().toString()), Map.of());
+                }
+            });
         }));
     }
 
@@ -608,39 +780,63 @@ public abstract class UpdateEngine<S> {
      * checks fail. On success the running plugin instance is replaced.
      */
     public void applyNow(S sender) {
+        if (stopped) return;
         if (!hasReloadEngine()) {
-            reply(sender, "installing without a restart isn't available here. "
-                    + capitalize(restartPhrase()) + " to apply the update.");
+            sendFormatted(sender, "engine.apply-unavailable",
+                    "{plugin}: installing without a restart isn't available here. "
+                            + capitalize(restartPhrase()) + " to apply the update.",
+                    Map.of("plugin", pluginName), Map.of());
             return;
         }
         String staged = stagedVersion;
         if (staged == null) {
-            reply(sender, "nothing has been downloaded yet. Run the download command first.");
+            sendFormatted(sender, "engine.apply-nothing-staged",
+                    "{plugin}: nothing has been downloaded yet. Run the download command first.",
+                    Map.of("plugin", pluginName), Map.of());
             return;
         }
         String refusal = reloadRefusal();
         if (refusal != null) {
-            reply(sender, "hot reload refused: " + refusal + " "
-                    + capitalize(restartPhrase()) + " to apply the staged update.");
+            sendFormatted(sender, "engine.apply-refused",
+                    "{plugin}: hot reload refused: {reason} "
+                            + capitalize(restartPhrase()) + " to apply the staged update.",
+                    Map.of("plugin", pluginName, "reason", refusal), Map.of());
+            return;
+        }
+        if (!applying.compareAndSet(false, true)) {
+            sendFormatted(sender, "engine.apply-in-progress",
+                    "{plugin}: a hot reload is already in progress.",
+                    Map.of("plugin", pluginName), Map.of());
             return;
         }
         runGlobal(() -> {
             try {
                 Path stagedJar = stagedJar();
                 if (!Files.exists(stagedJar)) {
-                    reply(sender, "the downloaded update is missing. Run the download command again.");
+                    stagedVersion = null;
+                    pendingStore.clear();
+                    sendFormatted(sender, "engine.apply-missing",
+                            "{plugin}: the downloaded update is missing. Run the download command again.",
+                            Map.of("plugin", pluginName), Map.of());
                     return;
                 }
                 PendingUpdateStore.Pending pending = pendingStore.load();
                 Path backup = pending != null && pending.backupPath() != null
                         ? Path.of(pending.backupPath()) : null;
-                reply(sender, "hot-reloading to " + staged + ": watch the console for the outcome.");
+                sendFormatted(sender, "engine.apply-starting",
+                        "{plugin}: hot-reloading to {version}: watch the console for the outcome.",
+                        Map.of("plugin", pluginName, "version", staged), Map.of());
                 logger().warning("Hot reload starting: " + currentVersion + " -> " + staged);
                 // The marker is reconciled by the NEW instance's start().
                 reload(stagedJar, backup);
             } catch (Exception e) {
                 logger().log(Level.SEVERE, "Hot reload failed", e);
-                reply(sender, "hot reload failed: " + e.getMessage() + ". A restart may be needed.");
+                sendFormatted(sender, "engine.apply-failed",
+                        "{plugin}: hot reload failed: {error}. A restart may be needed.",
+                        Map.of("plugin", pluginName, "error", errorText(e, senderLocale(sender), useRichFormatting())),
+                        Map.of());
+            } finally {
+                applying.set(false);
             }
         });
     }
@@ -695,12 +891,45 @@ public abstract class UpdateEngine<S> {
                 + " this server takes one. Use the download command to install it right away anyway.";
     }
 
+    /** Localized explanation of the settle-in wait for {@code sender}, or null when nothing is held back. */
+    public String holdNoticeFor(S sender) {
+        return holdNotice(senderLocale(sender), useRichFormatting());
+    }
+
+    protected String holdNotice(String locale, boolean rich) {
+        if (messages == null) return holdNotice();
+        UpdateInfo held = heldUpdate;
+        if (held == null) return null;
+        long remainingMs = heldUntilEpochMs - System.currentTimeMillis();
+        long hours = Math.max(1L, Math.round(remainingMs / 3_600_000.0));
+        String fallback = "version {latest} is out (you have {current}), but it is brand new."
+                + " It will be offered in about {hours} hour(s). New releases have to be available for "
+                + "{min_hours} hour(s) first, so a quick fix-up release can land before"
+                + " this server takes one. Use the download command to install it right away anyway.";
+        return formatEngineText("engine.hold-notice", fallback, locale, rich,
+                Map.of(
+                        "latest", held.version(),
+                        "current", currentVersion,
+                        "hours", String.valueOf(hours),
+                        "min_hours", String.valueOf(minimumReleaseAge.toHours())),
+                Map.of());
+    }
+
     public String currentVersion() {
         return currentVersion;
     }
 
+    /** The version currently downloaded and waiting to be installed, or null. */
+    public String stagedVersion() {
+        return stagedVersion;
+    }
+
     /** One plain-English line on where things stand, for status commands. */
     public String statusLine() {
+        String staged = stagedVersion;
+        if (staged != null) {
+            return "update " + staged + " is downloaded and ready (" + applyHint() + ").";
+        }
         UpdateInfo pending = pendingUpdate;
         if (pending != null) {
             return "update available: " + pending.version() + " (you have " + currentVersion + ").";
@@ -721,6 +950,73 @@ public abstract class UpdateEngine<S> {
         };
     }
 
+    /** Localized status line for {@code sender}. */
+    public String statusLineFor(S sender) {
+        return statusLine(senderLocale(sender), useRichFormatting());
+    }
+
+    protected String statusLine(String locale, boolean rich) {
+        if (messages == null) return statusLine();
+        String staged = stagedVersion;
+        if (staged != null) {
+            return formatEngineText("engine.status-staged",
+                    "update {version} is downloaded and ready ({hint}).",
+                    locale, rich,
+                    Map.of("version", staged),
+                    Map.of("hint", applyHint(locale, rich)));
+        }
+        UpdateInfo pending = pendingUpdate;
+        if (pending != null) {
+            return formatEngineText("engine.status-available",
+                    "update available: {latest} (you have {current}).",
+                    locale, rich,
+                    Map.of("latest", pending.version(), "current", currentVersion),
+                    Map.of());
+        }
+        String held = holdNotice(locale, rich);
+        if (held != null) {
+            return formatEngineText("engine.status-waiting",
+                    "waiting: {notice}",
+                    locale, rich,
+                    Map.of(),
+                    Map.of("notice", held));
+        }
+        UpdateCheckResult last = lastResult;
+        if (last == null) {
+            return formatEngineText("engine.status-not-checked",
+                    "no update check has run yet (you have {current}). Run the check command to check now.",
+                    locale, rich,
+                    Map.of("current", currentVersion),
+                    Map.of());
+        }
+        return switch (last.status()) {
+            case FAILED -> {
+                if (last.error() != null && last.error().getMessage() != null && !last.error().getMessage().isBlank()) {
+                    yield formatEngineText("engine.status-failed",
+                            "the last update check failed ({error}). You have {current}.",
+                            locale, rich,
+                            Map.of("current", currentVersion, "error", last.error().getMessage()),
+                            Map.of());
+                }
+                yield formatEngineText("engine.status-failed-no-error",
+                        "the last update check failed. You have {current}.",
+                        locale, rich,
+                        Map.of("current", currentVersion),
+                        Map.of());
+            }
+            case IGNORED -> formatEngineText("engine.status-ignored",
+                    "the latest version, {latest}, is on your ignore list. You have {current}.",
+                    locale, rich,
+                    Map.of("latest", last.info().version(), "current", currentVersion),
+                    Map.of());
+            default -> formatEngineText("engine.status-up-to-date",
+                    "up to date ({current}) as of the last check.",
+                    locale, rich,
+                    Map.of("current", currentVersion),
+                    Map.of());
+        };
+    }
+
     public String permission() {
         return permission;
     }
@@ -733,6 +1029,26 @@ public abstract class UpdateEngine<S> {
         return mode;
     }
 
+    /** Tab-completion suggestions for the update subcommand tail. */
+    public List<String> tabComplete(String[] args) {
+        if (args.length == 0) return ACTIONS;
+        if (args.length == 1) {
+            String prefix = args[0].toLowerCase(Locale.ROOT);
+            List<String> matches = new ArrayList<>();
+            for (String action : ACTIONS) {
+                if (action.startsWith(prefix)) matches.add(action);
+            }
+            return matches;
+        }
+        if (args.length == 2 && "ignore".equalsIgnoreCase(args[0])) {
+            UpdateInfo info = pendingUpdate != null ? pendingUpdate : heldUpdate;
+            if (info != null && info.version().toLowerCase(Locale.ROOT).startsWith(args[1].toLowerCase(Locale.ROOT))) {
+                return List.of(info.version());
+            }
+        }
+        return List.of();
+    }
+
     /** Suppress notifications for a version until a newer one is released. */
     public void ignoreVersion(String version) {
         state.ignore(version);
@@ -740,9 +1056,22 @@ public abstract class UpdateEngine<S> {
         if (pending != null && pending.version().equalsIgnoreCase(version)) {
             pendingUpdate = null;
         }
+        UpdateInfo held = heldUpdate;
+        if (held != null && held.version().equalsIgnoreCase(version)) {
+            heldUpdate = null;
+        }
+        UpdateCheckResult last = lastResult;
+        if (last != null && last.info() != null && last.info().version().equalsIgnoreCase(version)) {
+            lastResult = UpdateCheckResult.ignored(last.info());
+        }
     }
 
     public void unignoreVersion(String version) {
         state.unignore(version);
+        UpdateCheckResult last = lastResult;
+        if (last != null && last.status() == UpdateCheckResult.Status.IGNORED
+                && last.info() != null && last.info().version().equalsIgnoreCase(version)) {
+            handleResult(evaluate(last.info()), false, null);
+        }
     }
 }

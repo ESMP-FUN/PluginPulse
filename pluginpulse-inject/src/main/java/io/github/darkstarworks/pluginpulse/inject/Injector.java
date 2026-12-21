@@ -32,7 +32,7 @@ import java.util.zip.ZipOutputStream;
  */
 public final class Injector {
 
-    private static final Pattern MAIN_LINE = Pattern.compile("(?m)^(\\s*main:\\s*).*$");
+    private static final Pattern MAIN_LINE = Pattern.compile("(?m)^(main:\\s*).*$");
     private static final String CORE_PACKAGE = "io.github.darkstarworks.pluginpulse";
     private static final String BUKKIT_PAYLOAD = "/payload/pluginpulse-core.jar.payload";
     private static final String VELOCITY_PAYLOAD = "/payload/pluginpulse-velocity.jar.payload";
@@ -58,11 +58,18 @@ public final class Injector {
             throw new IllegalStateException("Jar already contains PluginPulse; pass --upgrade to re-inject.");
         }
         Descriptor primary = insp.primary();
-        String mainInternal = primary.main().replace('.', '/');
+        String baseMain;
+        try (ZipFile zip = new ZipFile(input.toFile())) {
+            baseMain = insp.descriptor() != null
+                    ? JarInspector.effectiveMain(zip, primary.main())
+                    : primary.main();
+        }
+        String mainInternal = baseMain.replace('.', '/');
         int slash = mainInternal.lastIndexOf('/');
         String pkgInternal = slash >= 0 ? mainInternal.substring(0, slash) : "";
         String relocatedBaseInternal = pkgInternal.isEmpty() ? "pluginpulse" : pkgInternal + "/pluginpulse";
         String relocatedPackage = relocatedBaseInternal.replace('/', '.');
+        String oldRelocPrefix = insp.alreadyInjected() ? relocatedBaseInternal + "/" : null;
 
         List<Path> payloads = new ArrayList<>();
         try {
@@ -71,9 +78,9 @@ public final class Injector {
 
             // Entries written in place of the input's own.
             Map<String, byte[]> replaced = new LinkedHashMap<>();
-            String wrapperOrMain = primary.main();
+            String wrapperOrMain = baseMain;
             if (insp.descriptor() != null) {
-                wrapperOrMain = wireBukkit(input, insp, relocatedBaseInternal, replaced);
+                wrapperOrMain = wireBukkit(input, insp, baseMain, relocatedBaseInternal, replaced);
             }
             Descriptor v = insp.velocity();
             if (v != null) {
@@ -98,11 +105,11 @@ public final class Injector {
 
             Set<String> written = new HashSet<>();
             try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(output))) {
-                copyInput(input, out, replaced.keySet(), insp.signed(), written);
+                copyInput(input, out, replaced.keySet(), oldRelocPrefix, insp.signed(), written);
                 for (Path payload : payloads) addCoreClasses(payload, out, written);
                 for (Map.Entry<String, byte[]> e : replaced.entrySet()) put(out, e.getKey(), e.getValue(), written);
             }
-            return new Result(insp.strategy(), primary.main(), wrapperOrMain, relocatedPackage, insp.signed(),
+            return new Result(insp.strategy(), baseMain, wrapperOrMain, relocatedPackage, insp.signed(),
                     v != null ? v.main() : null);
         } finally {
             for (Path payload : payloads) Files.deleteIfExists(payload);
@@ -112,45 +119,116 @@ public final class Injector {
     // ==== Strategies ====
 
     /** Add the Bukkit wiring to {@code replaced}; returns the class the descriptor now points at. */
-    private String wireBukkit(Path input, JarInspector.Inspection insp, String relocatedBaseInternal,
-                              Map<String, byte[]> replaced) throws IOException {
+    private String wireBukkit(Path input, JarInspector.Inspection insp, String baseMain,
+                              String relocatedBaseInternal, Map<String, byte[]> replaced) throws IOException {
         Descriptor d = insp.descriptor();
+        Descriptor secondary = insp.secondaryDescriptor();
         if (insp.strategy() == Strategy.WRAPPER) {
-            String wrapperFqn = WrapperGenerator.wrapperName(d.main());
+            String wrapperFqn = WrapperGenerator.wrapperName(baseMain);
+            String mainEntry = baseMain.replace('.', '/') + ".class";
+            try (ZipFile zip = new ZipFile(input.toFile())) {
+                byte[] mainBytes = JarInspector.readClass(zip, baseMain);
+                if (mainBytes != null) {
+                    byte[] cleared = clearFinalMethods(mainBytes, Set.of("onEnable", "onDisable"));
+                    if (cleared != mainBytes) {
+                        replaced.put(mainEntry, cleared);
+                    }
+                }
+            }
             replaced.put(wrapperFqn.replace('.', '/') + ".class",
-                    WrapperGenerator.generate(d.main(), relocatedBaseInternal));
+                    WrapperGenerator.generate(baseMain, relocatedBaseInternal));
             replaced.put(d.entry(), rewriteMain(d.rawText(), wrapperFqn).getBytes(StandardCharsets.UTF_8));
+            if (secondary != null && (secondary.main().equals(d.main()) || secondary.main().equals(baseMain))) {
+                replaced.put(secondary.entry(), rewriteMain(secondary.rawText(), wrapperFqn).getBytes(StandardCharsets.UTF_8));
+            }
             return wrapperFqn;
         }
-        String mainEntry = d.main().replace('.', '/') + ".class";
+        String mainEntry = baseMain.replace('.', '/') + ".class";
         byte[] mainBytes;
         try (ZipFile zip = new ZipFile(input.toFile())) {
-            mainBytes = JarInspector.readClass(zip, d.main());
+            mainBytes = JarInspector.readClass(zip, baseMain);
         }
         if (mainBytes == null) {
-            throw new IOException("Final main class " + d.main() + " could not be read for instrumentation.");
+            throw new IOException("Final main class " + baseMain + " could not be read for instrumentation.");
         }
         try {
             // main: is unchanged for INSTRUMENT: the descriptor is copied verbatim.
             replaced.put(mainEntry, Instrumenter.instrument(mainBytes, relocatedBaseInternal));
         } catch (RuntimeException e) {
-            throw new IOException("Cannot instrument final main " + d.main()
+            throw new IOException("Cannot instrument final main " + baseMain
                     + " (likely an unsupported class-file version); no wrapper fallback is possible "
                     + "for a final class. " + e.getMessage(), e);
         }
-        return d.main();
+        return baseMain;
+    }
+
+    /** Clear ACC_FINAL on the named methods (version-agnostic constant-pool walk). */
+    private static byte[] clearFinalMethods(byte[] classBytes, Set<String> methodNames) {
+        java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(classBytes);
+        if (b.getInt(0) != 0xCAFEBABE) return classBytes;
+        int count = b.getShort(8) & 0xFFFF;
+        String[] utf8 = new String[count];
+        int p = 10;
+        for (int i = 1; i < count; i++) {
+            int tag = classBytes[p++] & 0xFF;
+            if (tag == 1) {
+                int len = b.getShort(p) & 0xFFFF;
+                utf8[i] = new String(classBytes, p + 2, len, StandardCharsets.UTF_8);
+                p += 2 + len;
+                continue;
+            }
+            p += switch (tag) {
+                case 7, 8, 16, 19, 20 -> 2;
+                case 15 -> 3;
+                case 3, 4, 9, 10, 11, 12, 17, 18 -> 4;
+                case 5, 6 -> 8;
+                default -> throw new IllegalArgumentException("Unknown constant pool tag " + tag);
+            };
+            if (tag == 5 || tag == 6) i++;
+        }
+        p += 6; // access, this, super
+        p += 2 + (b.getShort(p) & 0xFFFF) * 2; // interfaces
+        int fieldCount = b.getShort(p) & 0xFFFF;
+        p += 2;
+        for (int i = 0; i < fieldCount; i++) {
+            int attrs = b.getShort(p + 6) & 0xFFFF;
+            p += 8;
+            for (int a = 0; a < attrs; a++) p += 6 + b.getInt(p + 2);
+        }
+        int methodCount = b.getShort(p) & 0xFFFF;
+        p += 2;
+        byte[] out = null;
+        java.nio.ByteBuffer ob = null;
+        for (int i = 0; i < methodCount; i++) {
+            int access = b.getShort(p) & 0xFFFF;
+            int nameIdx = b.getShort(p + 2) & 0xFFFF;
+            if ((access & ClassAccess.ACC_FINAL) != 0 && nameIdx > 0 && nameIdx < utf8.length
+                    && methodNames.contains(utf8[nameIdx])) {
+                if (out == null) {
+                    out = classBytes.clone();
+                    ob = java.nio.ByteBuffer.wrap(out);
+                }
+                ob.putShort(p, (short) (access & ~ClassAccess.ACC_FINAL));
+            }
+            int attrs = b.getShort(p + 6) & 0xFFFF;
+            p += 8;
+            for (int a = 0; a < attrs; a++) p += 6 + b.getInt(p + 2);
+        }
+        return out != null ? out : classBytes;
     }
 
     // ==== Zip plumbing ====
 
-    /** Copy every input entry except {@code skip}; when signed, drop signature files and trim the manifest. */
-    private void copyInput(Path input, ZipOutputStream out, Set<String> skip, boolean signed, Set<String> written)
+    /** Copy every input entry except {@code skip} and {@code oldRelocPrefix}; when signed, drop signatures. */
+    private void copyInput(Path input, ZipOutputStream out, Set<String> skip, String oldRelocPrefix,
+                           boolean signed, Set<String> written)
             throws IOException {
         try (ZipInputStream in = new ZipInputStream(Files.newInputStream(input))) {
             ZipEntry entry;
             while ((entry = in.getNextEntry()) != null) {
                 String name = entry.getName();
                 if (entry.isDirectory() || skip.contains(name) || written.contains(name)) continue;
+                if (oldRelocPrefix != null && name.startsWith(oldRelocPrefix)) continue;
                 if (signed && isSignatureFile(name)) continue;
                 byte[] data = in.readAllBytes();
                 if (signed && name.equalsIgnoreCase("META-INF/MANIFEST.MF")) {

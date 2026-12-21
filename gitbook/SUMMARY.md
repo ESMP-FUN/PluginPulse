@@ -23,6 +23,7 @@
 * [Finding your update source](update-sources.md)
 * [Commands & permissions](reference/commands.md)
 * [Settings (config.yml)](reference/settings.md)
+* [Language and messages.yml](reference/language-and-messages.md)
 * [Troubleshooting](troubleshooting.md)
 * [Glossary](glossary.md)
 * [Developer reference](developer-reference.md)

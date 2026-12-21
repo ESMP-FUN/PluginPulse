@@ -116,7 +116,7 @@ async function main() {
     'definalize leaves the constant pool unchanged');
 
   // Jenkins source: yaml carries the job URL, artifact regex, and, because
-  // Jenkins publishes no checksums: require-hash: false in download mode.
+  // Jenkins publishes no checksums: require-hash: false in download/notify modes.
   const jJar = await buildSampleJar('com.example.demo.DemoPlugin');
   const jOut = await PPI.injectJar(jJar, {
     jenkins: 'https://ci.athion.net/job/FastAsyncWorldEdit/', jenkinsArtifact: 'Paper',
@@ -128,6 +128,43 @@ async function main() {
   ok(jYml.includes('require-hash: false'), 'download mode with Jenkins emits require-hash: false');
   ok(!pulseYml.includes('require-hash'), 'non-Jenkins config does not touch require-hash');
   ok(!jYml.includes('hold-new-updates'), 'settle-in wait is left out when the box is unticked');
+
+  // Jenkins with default notify mode must also emit require-hash: false (clickable Download button).
+  const jnYml = PPI.buildPulseYaml({ jenkins: 'https://ci.example.org/job/X/', mode: 'notify' });
+  ok(jnYml.includes('require-hash: false'), 'notify mode with Jenkins emits require-hash: false');
+  const jcYml = PPI.buildPulseYaml({ jenkins: 'https://ci.example.org/job/X/', mode: 'check-only' });
+  ok(!jcYml.includes('require-hash'), 'check-only mode with Jenkins leaves require-hash alone');
+
+  // Re-injecting (upgrade: true) must NOT double-wrap into __Pulse__Pulse.
+  const wrappedZip = new JSZip();
+  wrappedZip.file('plugin.yml', 'name: Sample\nversion: "1.0.0"\nmain: com.example.demo.DemoPlugin\n');
+  wrappedZip.file(pkg + '/DemoPlugin.class', wrapperTemplate);
+  const firstOut = await PPI.injectJar(await wrappedZip.generateAsync({ type: 'uint8array' }), opts, assets);
+  const secondOut = await PPI.injectJar(firstOut, { ...opts, upgrade: true }, assets);
+  const secondZip = await JSZip.loadAsync(secondOut);
+  const secondDesc = await secondZip.file('plugin.yml').async('string');
+  ok(secondDesc.includes('main: com.example.demo.DemoPlugin__Pulse') && !secondDesc.includes('__Pulse__Pulse'),
+    'upgrade re-injection does not double-wrap main:');
+  ok(!Object.keys(secondZip.files).some((n) => n.endsWith('__Pulse__Pulse.class')),
+    'upgrade re-injection does not emit __Pulse__Pulse.class');
+
+  // Dual paper-plugin.yml + plugin.yml rewrites both, leaves indented main: alone.
+  const dualZip = new JSZip();
+  dualZip.file('paper-plugin.yml', 'name: Dual\nversion: "1.0"\nmain: com.example.demo.DualMain\n');
+  dualZip.file('plugin.yml',
+    'name: Dual\nversion: "1.0"\nmain: com.example.demo.DualMain\ncommands:\n  foo:\n    main: untouched\n');
+  const dualOut = await PPI.injectJar(await dualZip.generateAsync({ type: 'uint8array' }), opts, assets);
+  const dualRes = await JSZip.loadAsync(dualOut);
+  const dualPaper = await dualRes.file('paper-plugin.yml').async('string');
+  const dualLegacy = await dualRes.file('plugin.yml').async('string');
+  ok(dualPaper.includes('main: com.example.demo.DualMain__Pulse'), 'dual paper-plugin.yml rewritten');
+  ok(dualLegacy.includes('main: com.example.demo.DualMain__Pulse') && dualLegacy.includes('    main: untouched'),
+    'dual plugin.yml rewritten and indented main: preserved');
+
+  // YAML escaping prevents newline injection.
+  const escYml = PPI.buildPulseYaml({ modrinth: 'x', contact: 'a"\ninjected: true' });
+  ok(!escYml.includes('\ninjected: true') && escYml.includes('\\"\\ninjected: true'),
+    'buildPulseYaml escapes quotes and newlines');
 
   await velocityCases(assets);
 

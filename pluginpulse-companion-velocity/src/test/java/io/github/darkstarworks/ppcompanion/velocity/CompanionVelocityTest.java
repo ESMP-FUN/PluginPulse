@@ -46,4 +46,10 @@ class CompanionVelocityTest {
         assertEquals("luckperms", entry.string("modrinth"));
         assertEquals("notify", entry.string("mode"));
     }
+
+    @Test
+    void unsafeYamlTagsAreRejected() {
+        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+                () -> CompanionVelocity.parse("bad: !!java.net.URL [\"http://example.com\"]"));
+    }
 }

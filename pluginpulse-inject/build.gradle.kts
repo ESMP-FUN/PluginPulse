@@ -25,14 +25,15 @@ tasks.shadowJar {
     }
 }
 
-// The core library as one jar: the Bukkit side plus the shared common module.
+// The core library as one jar: the Bukkit side, shared common module, and optional hot-reload engine.
 val corePayloadJar = tasks.register<Jar>("corePayloadJar") {
-    dependsOn(":pluginpulse-core:jar", ":pluginpulse-common:jar")
+    dependsOn(":pluginpulse-core:jar", ":pluginpulse-common:jar", ":pluginpulse-hotreload:jar")
     archiveFileName.set("pluginpulse-core-payload.jar")
     destinationDirectory.set(layout.buildDirectory.dir("core-payload"))
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     from({ zipTree(project(":pluginpulse-core").tasks.named("jar").get().outputs.files.singleFile) })
     from({ zipTree(project(":pluginpulse-common").tasks.named("jar").get().outputs.files.singleFile) })
+    from({ zipTree(project(":pluginpulse-hotreload").tasks.named("jar").get().outputs.files.singleFile) })
     exclude("META-INF/*.SF", "META-INF/*.RSA", "META-INF/*.DSA", "META-INF/*.EC", "module-info.class")
 }
 

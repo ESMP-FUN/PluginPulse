@@ -22,5 +22,24 @@ class SafeTextTest {
     @Test
     void urlsLoseQuotesAndTags() {
         assertEquals("https://example.com/ab", UpdateNotifier.safeUrl("https://example.com/a'<b>"));
+        assertEquals("", UpdateNotifier.safeUrl("javascript:alert(1)"));
+        assertEquals("", UpdateNotifier.safeUrl("file:///etc/passwd"));
+    }
+
+    @Test
+    void plainTextDropsNewlinesAndAnsi() {
+        assertEquals("1.0evil", NoticeTemplates.safePlain("1.0\r\n\u001B[31mevil\u001B[0m"));
+    }
+
+    @Test
+    void downloadButtonOmittedWhenNoDownloadUrl() {
+        NoticeTemplates t = new NoticeTemplates("<gold>[P]</gold>", "/p",
+                java.util.Map.of(), java.util.Map.of());
+        io.github.darkstarworks.pluginpulse.UpdateInfo checkOnly =
+                new io.github.darkstarworks.pluginpulse.UpdateInfo(
+                        "2.0", "", null, null, java.util.Map.of(), -1, true, "https://example.com");
+        String rendered = t.playerNotice("1.0", checkOnly);
+        org.junit.jupiter.api.Assertions.assertFalse(rendered.contains("[Download & Install]"), rendered);
+        org.junit.jupiter.api.Assertions.assertTrue(rendered.contains("[Ignore]"), rendered);
     }
 }

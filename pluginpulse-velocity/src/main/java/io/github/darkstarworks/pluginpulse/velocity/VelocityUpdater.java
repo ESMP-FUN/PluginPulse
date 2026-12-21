@@ -17,7 +17,9 @@ import io.github.darkstarworks.pluginpulse.UpdateMode;
 import io.github.darkstarworks.pluginpulse.engine.EngineSettings;
 import io.github.darkstarworks.pluginpulse.engine.SourceConfig;
 import io.github.darkstarworks.pluginpulse.engine.UpdateEngine;
+import io.github.darkstarworks.pluginpulse.i18n.MessageResolver;
 import io.github.darkstarworks.pluginpulse.notify.NoticeTemplates;
+import io.github.darkstarworks.pluginpulse.source.HttpSupport;
 import io.github.darkstarworks.pluginpulse.source.UpdateSource;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
@@ -83,10 +85,10 @@ public final class VelocityUpdater {
         this.templates = new NoticeTemplates(b.prefix, b.commandRoot,
                 Map.of(NoticeTemplates.KEY_STAGED_RESTART, "<prefix> <green>Update <latest> downloaded.</green> "
                         + "<gray>It is put in place when the proxy shuts down, so restart the proxy to apply it.</gray>"),
-                b.messageOverrides);
+                b.messageOverrides, b.messages, b.noticeCommands);
         EngineSettings settings = new EngineSettings(b.name, b.currentVersion, b.sources, b.mode,
                 b.checkInterval, b.minimumReleaseAge, b.permission, b.commandRoot, b.track, b.changelogUrl,
-                b.userAgentContact, b.requireHash, b.backupRetention, null);
+                b.userAgentContact, b.requireHash, b.backupRetention, null, b.sharedHttpClient, b.messages);
         this.engine = new VelocityEngine(settings);
     }
 
@@ -105,7 +107,12 @@ public final class VelocityUpdater {
                 UpdateInfo pending = engine.pendingUpdate();
                 Player player = event.getPlayer();
                 if (pending != null && player.hasPermission(engine.permission())) {
-                    sendNotice(player, templates.playerNotice(engine.currentVersion(), pending));
+                    String locale = senderLocale(player);
+                    if (pending.version().equalsIgnoreCase(engine.stagedVersion())) {
+                        sendNotice(player, templates.render(templates.stagedKey(false), "", pending, locale));
+                    } else {
+                        sendNotice(player, templates.playerNotice(engine.currentVersion(), pending, locale));
+                    }
                 }
             };
             proxy.getEventManager().register(owner, ServerPostConnectEvent.class, joinHandler);
@@ -178,6 +185,11 @@ public final class VelocityUpdater {
         CommandMeta meta = proxy.getCommandManager().metaBuilder(label).plugin(owner).build();
         proxy.getCommandManager().register(meta, new SimpleCommand() {
             @Override
+            public boolean hasPermission(Invocation invocation) {
+                return invocation.source().hasPermission(engine.permission());
+            }
+
+            @Override
             public void execute(Invocation invocation) {
                 if (!handle(invocation.source(), tail(invocation.arguments()))) {
                     invocation.source().sendMessage(Component.text(
@@ -187,7 +199,20 @@ public final class VelocityUpdater {
 
             @Override
             public List<String> suggest(Invocation invocation) {
-                return tabComplete(tail(invocation.arguments()));
+                if (!invocation.source().hasPermission(engine.permission())) {
+                    return List.of();
+                }
+                String[] args = invocation.arguments();
+                if (args.length <= 1) {
+                    String prefix = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
+                    List<String> matches = new ArrayList<>();
+                    if ("update".startsWith(prefix)) matches.add("update");
+                    for (String action : UpdateEngine.ACTIONS) {
+                        if (action.startsWith(prefix)) matches.add(action);
+                    }
+                    return matches;
+                }
+                return tabComplete(tail(args));
             }
         });
         commandMeta = meta;
@@ -226,9 +251,9 @@ public final class VelocityUpdater {
         return engine.handle(sender, args);
     }
 
-    /** Suggestions for the first argument after {@code update}. */
+    /** Suggestions for the arguments after {@code update}. */
     public List<String> tabComplete(String[] args) {
-        return args.length <= 1 ? UpdateEngine.ACTIONS : List.of();
+        return engine.tabComplete(args);
     }
 
     public void checkNow(CommandSource sender) {
@@ -261,12 +286,41 @@ public final class VelocityUpdater {
         return engine.holdNotice();
     }
 
+    /** Localized settle-in wait notice for {@code sender}, or null when nothing is held back. */
+    public String holdNoticeFor(CommandSource sender) {
+        return engine.holdNoticeFor(sender);
+    }
+
     public String currentVersion() {
         return engine.currentVersion();
     }
 
+    /** The version currently downloaded and waiting to be installed, or null. */
+    public String stagedVersion() {
+        return engine.stagedVersion();
+    }
+
     public String statusLine() {
         return engine.statusLine();
+    }
+
+    /** Localized status line for {@code sender}. */
+    public String statusLineFor(CommandSource sender) {
+        return engine.statusLineFor(sender);
+    }
+
+    /** Player's Minecraft locale string (for example {@code de_DE}), or {@code null} for console. */
+    public static String senderLocale(CommandSource sender) {
+        if (!(sender instanceof Player player)) return null;
+        try {
+            Locale locale = player.getEffectiveLocale();
+            if (locale == null) {
+                locale = player.getPlayerSettings().getLocale();
+            }
+            return locale != null ? locale.toString() : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     public String permission() {
@@ -339,6 +393,33 @@ public final class VelocityUpdater {
         }
 
         @Override
+        protected String senderLocale(CommandSource sender) {
+            return VelocityUpdater.senderLocale(sender);
+        }
+
+        @Override
+        protected boolean useRichFormatting() {
+            return true;
+        }
+
+        @Override
+        protected String escapeRichArg(String value) {
+            return MiniMessage.miniMessage().escapeTags(NoticeTemplates.safePlain(value));
+        }
+
+        @Override
+        protected void sendFormatted(CommandSource sender, String key, String fallback,
+                                     Map<String, String> rawArgs, Map<String, String> trustedArgs) {
+            if (messages != null) {
+                String rendered = messages.formatEscaped(
+                        key, fallback, senderLocale(sender), rawArgs, trustedArgs, this::escapeRichArg);
+                sendNotice(sender, rendered);
+                return;
+            }
+            super.sendFormatted(sender, key, fallback, rawArgs, trustedArgs);
+        }
+
+        @Override
         protected CommandSource console() {
             return proxy.getConsoleCommandSource();
         }
@@ -352,26 +433,41 @@ public final class VelocityUpdater {
 
         @Override
         protected void noticeAvailable(CommandSource sender, UpdateInfo info) {
-            sendNotice(sender, templates.playerNotice(currentVersion(), info));
+            sendNotice(sender, templates.playerNotice(currentVersion(), info, senderLocale(sender)));
         }
 
         @Override
         protected void noticeAvailableConsole(UpdateInfo info) {
             CommandSource console = console();
             sendNotice(console, templates.render(NoticeTemplates.KEY_CONSOLE, currentVersion(), info));
-            for (String line : info.changelog().split("\n")) {
-                if (!line.isBlank()) console.sendMessage(Component.text(line));
+            int shown = 0;
+            boolean truncated = false;
+            for (String rawLine : info.changelog().split("\n")) {
+                String line = rawLine.replace("\r", "");
+                if (line.isBlank()) continue;
+                if (shown >= 15) {
+                    truncated = true;
+                    break;
+                }
+                console.sendMessage(Component.text(line));
+                shown++;
+            }
+            if (truncated) {
+                String page = NoticeTemplates.safeUrl(NoticeTemplates.pageUrl(info));
+                console.sendMessage(Component.text(page.isEmpty()
+                        ? "... (changelog shortened)"
+                        : "... (full changelog: " + page + ")"));
             }
         }
 
         @Override
         protected void noticeStaged(CommandSource sender, UpdateInfo info, boolean canReload) {
-            sendNotice(sender, templates.render(templates.stagedKey(canReload), "", info));
+            sendNotice(sender, templates.render(templates.stagedKey(canReload), "", info, senderLocale(sender)));
         }
 
         @Override
         protected void noticeStagedConsole(UpdateInfo info, boolean canReload) {
-            noticeStaged(console(), info, canReload);
+            console().sendMessage(Component.text(templates.plainStagedConsole(info, canReload)));
         }
 
         @Override
@@ -432,6 +528,9 @@ public final class VelocityUpdater {
         private String userAgentContact;
         private boolean requireHash = true;
         private int backupRetention = 3;
+        private HttpSupport.SharedClient sharedHttpClient;
+        private MessageResolver messages;
+        private NoticeTemplates.CommandActions noticeCommands;
         private final Map<String, String> messageOverrides = new HashMap<>();
 
         private Builder(ProxyServer proxy, Object owner, PluginContainer target) {
@@ -569,9 +668,27 @@ public final class VelocityUpdater {
             return this;
         }
 
+        /** Share one HTTP client pool across multiple updaters owned by the same plugin. */
+        public Builder sharedHttpClient(HttpSupport.SharedClient client) {
+            this.sharedHttpClient = client;
+            return this;
+        }
+
         /** Override a notice template, see {@link NoticeTemplates} for the keys. */
         public Builder message(String key, String miniMessageTemplate) {
             this.messageOverrides.put(key, miniMessageTemplate);
+            return this;
+        }
+
+        /** Supply localized templates for player-facing notices and command replies. */
+        public Builder messages(MessageResolver messages) {
+            this.messages = messages;
+            return this;
+        }
+
+        /** Supply explicit commands for clickable download and ignore buttons. */
+        public Builder noticeCommands(String downloadCommand, String ignoreCommand) {
+            this.noticeCommands = new NoticeTemplates.CommandActions(downloadCommand, ignoreCommand, null);
             return this;
         }
 

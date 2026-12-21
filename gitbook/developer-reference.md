@@ -24,7 +24,7 @@ gains:
 ## Requirements
 
 - Paper (or a fork) 1.20.5+, **or Spigot 1.20.5+**, **or Velocity 3.4+**
-  (up to 4.3), Java 21+.
+  (up to 4.4), Java 21+.
 - No runtime dependencies. On Paper, notices render as rich clickable
   MiniMessage; on Spigot (no Adventure) they automatically fall back to plain
   text with the download URL spelled out. Everything else works identically.

@@ -34,10 +34,16 @@ public final class Version implements Comparable<Version> {
      * optional {@code -<track>} suffix which is removed before comparison.
      */
     public static Version parse(String raw, String track) {
-        String s = raw.trim();
+        String safeRaw = raw == null ? "" : raw;
+        String s = safeRaw.trim();
         if (!s.isEmpty() && (s.charAt(0) == 'v' || s.charAt(0) == 'V')
                 && s.length() > 1 && Character.isDigit(s.charAt(1))) {
             s = s.substring(1);
+        }
+        // Strip SemVer build metadata (+build.123) when it appears in the core or tail.
+        int plus = s.indexOf('+');
+        if (plus >= 0) {
+            s = s.substring(0, plus);
         }
         if (track != null && !track.isBlank()) {
             String suffix = "-" + track.toLowerCase(Locale.ROOT);
@@ -48,7 +54,8 @@ public final class Version implements Comparable<Version> {
         String pre = null;
         int dash = s.indexOf('-');
         if (dash >= 0) {
-            pre = s.substring(dash + 1);
+            String after = s.substring(dash + 1);
+            pre = after.isEmpty() ? null : after;
             s = s.substring(0, dash);
         }
         String[] parts = s.split("\\.");
@@ -56,7 +63,7 @@ public final class Version implements Comparable<Version> {
         for (int i = 0; i < parts.length; i++) {
             seg[i] = parseIntSafe(parts[i]);
         }
-        return new Version(seg, pre, raw);
+        return new Version(seg, pre, safeRaw);
     }
 
     private static int parseIntSafe(String s) {
@@ -149,7 +156,13 @@ public final class Version implements Comparable<Version> {
 
     @Override
     public int hashCode() {
-        return Arrays.hashCode(segments);
+        int end = segments.length;
+        while (end > 0 && segments[end - 1] == 0) end--;
+        int result = 1;
+        for (int i = 0; i < end; i++) {
+            result = 31 * result + segments[i];
+        }
+        return result;
     }
 
     @Override

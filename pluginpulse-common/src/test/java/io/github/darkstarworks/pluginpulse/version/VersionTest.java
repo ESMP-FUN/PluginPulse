@@ -75,5 +75,18 @@ class VersionTest {
         assertEquals(0, Version.parse("1.x.3").compareTo(Version.parse("1.0.3")));
         assertEquals(0, Version.parse("1.2rc1.0").compareTo(Version.parse("1.2.0")));
         assertFalse(Version.parse("").isNewerThan(Version.parse("0")));
+        assertEquals(0, Version.parse(null).compareTo(Version.parse("0")));
+    }
+
+    @Test
+    void buildMetadataIgnoredAndHashCodeMatchesEquals() {
+        Version a = Version.parse("1.7");
+        Version b = Version.parse("1.7.0+build.123");
+        assertEquals(0, a.compareTo(b));
+        assertEquals(a, b);
+        assertEquals(a.hashCode(), b.hashCode());
+        assertEquals(Version.parse("1.2.0-beta02"), Version.parse("1.2.0-beta2"));
+        assertEquals(Version.parse("1.2.0-beta02").hashCode(), Version.parse("1.2.0-beta2").hashCode());
+        assertFalse(Version.parse("1.2.0-").isPrerelease());
     }
 }

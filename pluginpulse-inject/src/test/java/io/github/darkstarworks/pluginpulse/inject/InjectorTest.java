@@ -104,6 +104,32 @@ class InjectorTest {
         }
     }
 
+    @Test
+    void upgradeDoesNotDoubleWrap(@TempDir Path dir) throws Exception {
+        Path input = TestJars.legacyPluginJar(dir, SamplePlugin.class);
+        Path once = dir.resolve("once.jar");
+        Path twice = dir.resolve("twice.jar");
+        new Injector().inject(input, once, opts());
+        InjectOptions upgradeOpts = new InjectOptions("sample-slug", null, null, "sample.admin", "/sample",
+                "notify", "me@example.com", null, 6, true, null, false, null);
+        Injector.Result result = new Injector().inject(once, twice, upgradeOpts);
+
+        String expectedWrapper = SamplePlugin.class.getName() + "__Pulse";
+        assertEquals(expectedWrapper, result.wrapperOrMain());
+        Map<String, String> entries = readAll(twice);
+        assertTrue(entries.get("plugin.yml").contains("main: " + expectedWrapper));
+        assertFalse(entries.get("plugin.yml").contains("__Pulse__Pulse"));
+        assertFalse(entries.keySet().stream().anyMatch(n -> n.endsWith("__Pulse__Pulse.class")));
+    }
+
+    @Test
+    void pulseYamlEscapesQuotesAndNewlines() {
+        String yaml = PulseYaml.build(new InjectOptions("slug", null, null, "perm.a", "/cmd",
+                "notify", "me@example.com\"\ninjected: true", null, 6, false, "${TOKEN}", false, null));
+        assertFalse(yaml.contains("\ninjected: true"));
+        assertTrue(yaml.contains("\\\"\\ninjected: true"));
+    }
+
     private static Map<String, String> readAll(Path jar) throws IOException {
         Map<String, String> map = new HashMap<>();
         try (ZipFile zip = new ZipFile(jar.toFile())) {

@@ -1,0 +1,82 @@
+# ==============================================================================
+#  PluginPulse Companion for Velocity - Messages
+# ==============================================================================
+#
+#  Every line in this file is commented out on purpose.
+#  PluginPulse uses the language chosen in config.yml ("language: en", "pt_BR",
+#  "es", "de", "ru", "pl", or "auto" to follow each player's Minecraft language).
+#
+#  To change any line yourself:
+#    1. Remove the "# " from the section header(s) above it and from that line.
+#    2. Edit the text after the colon. Keep placeholders like {plugin} or <latest>.
+#    3. Run /pulseproxy reload.
+#
+#  Your uncommented edits always win over the built-in translations.
+#  Formatting uses MiniMessage tags like <gray>, <green> and <yellow>.
+#  Console log lines always stay in English so errors remain easy to search.
+
+notices:
+  player: "<prefix> <gray>You are using version <yellow><current></yellow>, latest version is <green><latest></green>.<newline><click:open_url:'<page>'><hover:show_text:'<gray>Open the download page'><aqua>[Download Latest Version]</aqua></hover></click>"
+  download-button: " <click:run_command:'<download_cmd>'><hover:show_text:'<gray>Download it now, in the background'><green>[Download & Install]</green></hover></click>"
+  ignore-button: " <click:run_command:'<ignore_cmd>'><hover:show_text:'<gray>Hide notifications for this version'><gray>[Ignore]</gray></hover></click>"
+  staged-restart: "<prefix> <green>Update <latest> downloaded.</green> <gray>It is put in place when the proxy shuts down, so restart the proxy to apply it.</gray>"
+  plain-player: "{prefix} Update available: {latest} (current: {current})."
+  plain-page: " Download: {page}"
+  plain-download-hint: "  Run '{command}' to install."
+
+commands:
+  reloaded: "PluginPulse Companion reloaded: managing {count} plugin(s)."
+  usage: "Usage: /{label} [list|check|download|ignore|unignore|restore|reload] [plugin|all]"
+  usage-version: "Usage: /{label} {action} <plugin> <version>"
+  no-managed: "No plugins are currently being managed."
+  plugin-header: "[{plugin}]"
+  not-managed-list: "Not a managed plugin: {plugin}. Managed: {managed}"
+  not-managed-empty: "Not a managed plugin: {plugin}."
+  status-header: "PluginPulse Companion: managing {count} plugin(s):"
+  status-entry: " - {plugin}: {status}"
+  skipped-header: "Skipped:"
+  skipped-entry: " - {plugin}: {reason}"
+
+skipped:
+  malformed: "this entry is not set up right in config.yml"
+  not-installed: "not installed (use the id or name shown by /velocity plugins)"
+  duplicate: "duplicate entry for {target}"
+  built-in: "built into the proxy, so it can't be updated"
+  no-source: "no modrinth/github/hangar/builtbybit/jenkins source configured"
+  mode-off: "mode: off"
+  failed-to-start: "failed to start: {error}"
+
+engine:
+  usage-ignore: "Usage: update ignore <version>"
+  ignored-version: "Ignoring version {version} (until a newer release)."
+  usage-unignore: "Usage: update unignore <version>"
+  unignored-version: "No longer ignoring version {version}."
+  status-prefix: "Status: {status}"
+  unknown-action: "Unknown update action. Try: check, download, apply, ignore <version>, unignore <version>, restore, status"
+  check-running: "{plugin}: a check is already running. Try again in a moment."
+  check-held: "{plugin}: {notice}"
+  check-ignored: "{plugin}: the latest version, {latest}, is on your ignore list. You have {current}."
+  check-up-to-date: "{plugin} is up to date ({current})."
+  check-failed: "{plugin}: the update check failed: {error}"
+  unknown-error: "unknown error"
+  downloads-disabled: "{plugin}: downloads are disabled (mode {mode})."
+  no-update-found: "{plugin}: no update has been found yet. Run a check first."
+  already-downloaded: "{plugin}: {version} is already downloaded. To finish, {hint}."
+  download-in-progress: "{plugin}: a download is already in progress."
+  downloading: "{plugin}: downloading {version} in the background..."
+  downloaded: "{plugin}: downloaded {version}. To finish, {hint}."
+  download-failed: "{plugin}: update failed: {error}"
+  apply-hint-restart: "restart the proxy to apply it"
+  restore-no-backups: "{plugin}: no backups found."
+  restore-ready: "{plugin}: the previous version ({file}) is ready. Restart the proxy to go back to it."
+  restore-failed: "{plugin}: restore failed: {error}"
+  apply-unavailable: "{plugin}: installing without a restart isn't available here. Restart the proxy to apply the update."
+  hold-notice: "version {latest} is out (you have {current}), but it is brand new. It will be offered in about {hours} hour(s). New releases have to be available for {min_hours} hour(s) first, so a quick fix-up release can land before this proxy takes one. Use the download command to install it right away anyway."
+  status-staged: "update {version} is downloaded and ready ({hint})."
+  status-available: "update available: {latest} (you have {current})."
+  status-waiting: "waiting: {notice}"
+  status-not-checked: "no update check has run yet (you have {current}). Run the check command to check now."
+  status-failed: "the last update check failed ({error}). You have {current}."
+  status-failed-no-error: "the last update check failed. You have {current}."
+  status-ignored: "the latest version, {latest}, is on your ignore list. You have {current}."
+  status-up-to-date: "up to date ({current}) as of the last check."

@@ -55,7 +55,6 @@ The tool adds PluginPulse to an existing plugin jar and hands you a new jar. It 
 
 Common reasons and what to do:
 
-* **"main class is final"**: expected for some plugins; use the CLI tool (`pluginpulse-inject`), which handles this case.
 * **"already contains PluginPulse"**: it was injected before. Tick the **re-inject** box only if you mean to redo it.
 * **"No plugin.yml, paper-plugin.yml or velocity-plugin.json with a main class"**. The file isn't a Paper, Spigot or Velocity plugin jar (or its descriptor is missing/renamed). Double-check you selected the right file.
 

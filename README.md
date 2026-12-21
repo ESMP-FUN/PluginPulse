@@ -14,7 +14,7 @@ Keep Minecraft server plugins up to date, three ways, depending on who you are.
 
 **Server owners:** there are two downloads. `pluginpulse-companion-<version>.jar`
 runs on every regular server (Paper, Purpur, Folia and Spigot, Minecraft 1.20.5
-up to 26.4); `pluginpulse-companion-velocity-<version>.jar` is
+up to 26.4.1); `pluginpulse-companion-velocity-<version>.jar` is
 for Velocity proxies. Join as an admin and run `/pluginpulse setup` for a short
 tour of the main choices, then list your plugins in `config.yml`. The
 [step-by-step tutorial](https://esmp-fun.gitbook.io/plugins/pluginpulse) has
@@ -52,7 +52,7 @@ gains:
 ## Requirements
 
 - Paper (or a fork) 1.20.5+, **or Spigot 1.20.5+**, **or Velocity 3.4+**
-  (up to 4.3), Java 21+.
+  (up to 4.4), Java 21+.
 - No runtime dependencies. On Paper, notices render as rich clickable
   MiniMessage; on Spigot (no Adventure) they automatically fall back to plain
   text with the download URL spelled out. Everything else works identically.

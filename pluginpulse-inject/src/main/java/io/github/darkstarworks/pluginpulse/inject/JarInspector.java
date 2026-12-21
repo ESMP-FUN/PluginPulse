@@ -1,10 +1,11 @@
 package io.github.darkstarworks.pluginpulse.inject;
 
+import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.zip.ZipEntry;
@@ -12,22 +13,29 @@ import java.util.zip.ZipFile;
 
 /**
  * Reads a plugin jar and reports what the injector needs to decide a strategy:
- * the Bukkit descriptor (Paper preferred over legacy) and the Velocity one,
- * the main class's access flags, whether it's already been injected, and
- * whether the jar is signed. A jar may carry both descriptors.
+ * the Bukkit descriptor (Paper preferred over legacy, plus the secondary one if
+ * both exist) and the Velocity one, the main class's access flags, whether it's
+ * already been injected, and whether the jar is signed. A jar may carry both
+ * Bukkit and Velocity descriptors.
  */
 final class JarInspector {
 
     /**
      * Result of inspecting a jar without modifying it.
      *
-     * @param descriptor the Bukkit descriptor, or null for a Velocity-only jar
-     * @param velocity   the Velocity descriptor, or null
-     * @param strategy   how the Bukkit side is wired, or {@link Strategy#VELOCITY}
-     *                   when there is no Bukkit side
+     * @param descriptor          the primary Bukkit descriptor, or null for a Velocity-only jar
+     * @param secondaryDescriptor the legacy plugin.yml when paper-plugin.yml is also present, or null
+     * @param velocity            the Velocity descriptor, or null
+     * @param strategy            how the Bukkit side is wired, or {@link Strategy#VELOCITY}
+     *                            when there is no Bukkit side
      */
-    record Inspection(Descriptor descriptor, Descriptor velocity, boolean finalMain, boolean alreadyInjected,
-                      boolean signed, Strategy strategy) {
+    record Inspection(Descriptor descriptor, Descriptor secondaryDescriptor, Descriptor velocity,
+                      boolean finalMain, boolean alreadyInjected, boolean signed, Strategy strategy) {
+
+        Inspection(Descriptor descriptor, Descriptor velocity, boolean finalMain,
+                   boolean alreadyInjected, boolean signed, Strategy strategy) {
+            this(descriptor, null, velocity, finalMain, alreadyInjected, signed, strategy);
+        }
 
         /** The descriptor whose package the library is relocated under. */
         Descriptor primary() {
@@ -38,9 +46,16 @@ final class JarInspector {
     private JarInspector() {
     }
 
+    private static Yaml safeYaml() {
+        return new Yaml(new SafeConstructor(new LoaderOptions()));
+    }
+
     static Inspection inspect(Path jar) throws IOException {
         try (ZipFile zip = new ZipFile(jar.toFile())) {
-            Descriptor descriptor = readDescriptor(zip);
+            Descriptor paper = parse(zip, Descriptor.Kind.PAPER);
+            Descriptor legacy = parse(zip, Descriptor.Kind.LEGACY);
+            Descriptor descriptor = paper != null ? paper : legacy;
+            Descriptor secondary = paper != null ? legacy : null;
             Descriptor velocity = parse(zip, Descriptor.Kind.VELOCITY);
             if (descriptor == null && velocity == null) {
                 throw new IOException("No plugin.yml, paper-plugin.yml or velocity-plugin.json with a main class "
@@ -52,14 +67,17 @@ final class JarInspector {
                             || e.getName().endsWith("/pluginpulse/velocity/VelocityPulse.class")
                             || e.getName().equals("io/github/darkstarworks/pluginpulse/PluginPulse.class"));
             boolean signed = zip.stream().anyMatch(e -> {
-                String n = e.getName().toUpperCase();
-                return n.startsWith("META-INF/") && (n.endsWith(".SF") || n.endsWith(".RSA") || n.endsWith(".EC"));
+                String n = e.getName().toUpperCase(java.util.Locale.ROOT);
+                return n.startsWith("META-INF/") && (n.endsWith(".SF") || n.endsWith(".RSA")
+                        || n.endsWith(".EC") || n.endsWith(".DSA"));
             });
 
             if (descriptor == null) {
-                return new Inspection(null, velocity, false, alreadyInjected, signed, Strategy.VELOCITY);
+                return new Inspection(null, null, velocity, false, alreadyInjected, signed, Strategy.VELOCITY);
             }
-            byte[] mainBytes = readClass(zip, descriptor.main());
+            // If upgrading a previously wrapped jar whose original class still exists, inspect the original.
+            String effectiveMain = effectiveMain(zip, descriptor.main());
+            byte[] mainBytes = readClass(zip, effectiveMain);
             // If we can't read the main class bytes (missing, or an unsupported
             // version we still can't structurally parse) assume non-final and
             // use WRAPPER: the produced wrapper links to the main by name at
@@ -67,8 +85,19 @@ final class JarInspector {
             boolean finalMain = mainBytes != null && ClassAccess.isFinal(mainBytes);
             Strategy strategy = finalMain ? Strategy.INSTRUMENT : Strategy.WRAPPER;
 
-            return new Inspection(descriptor, velocity, finalMain, alreadyInjected, signed, strategy);
+            return new Inspection(descriptor, secondary, velocity, finalMain, alreadyInjected, signed, strategy);
         }
+    }
+
+    /** Strip {@code __Pulse} when upgrading a jar whose original main class is still present. */
+    static String effectiveMain(ZipFile zip, String main) {
+        if (main != null && main.endsWith(WrapperGenerator.SUFFIX)) {
+            String original = main.substring(0, main.length() - WrapperGenerator.SUFFIX.length());
+            if (zip.getEntry(original.replace('.', '/') + ".class") != null) {
+                return original;
+            }
+        }
+        return main;
     }
 
     /** Raw bytes of the named class ({@code a.b.Main}), or null if absent. */
@@ -81,13 +110,6 @@ final class JarInspector {
         }
     }
 
-    /** Prefer paper-plugin.yml (Paper's newer format) over legacy plugin.yml. */
-    private static Descriptor readDescriptor(ZipFile zip) throws IOException {
-        Descriptor paper = parse(zip, Descriptor.Kind.PAPER);
-        if (paper != null) return paper;
-        return parse(zip, Descriptor.Kind.LEGACY);
-    }
-
     private static Descriptor parse(ZipFile zip, Descriptor.Kind kind) throws IOException {
         ZipEntry entry = zip.getEntry(kind.entry);
         if (entry == null) return null;
@@ -95,7 +117,7 @@ final class JarInspector {
         try (var in = zip.getInputStream(entry)) {
             text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
-        Map<String, Object> map = kind == Descriptor.Kind.VELOCITY ? parseJson(text) : new Yaml().load(text);
+        Map<String, Object> map = kind == Descriptor.Kind.VELOCITY ? parseJson(text) : safeYaml().load(text);
         if (map == null) return null;
         Object main = map.get("main");
         if (main == null) return null;
@@ -110,7 +132,7 @@ final class JarInspector {
      */
     private static Map<String, Object> parseJson(String text) {
         try {
-            Object parsed = new Yaml().load(text);
+            Object parsed = safeYaml().load(text);
             if (parsed instanceof Map<?, ?>) {
                 @SuppressWarnings("unchecked")
                 Map<String, Object> map = (Map<String, Object>) parsed;

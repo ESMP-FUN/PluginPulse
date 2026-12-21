@@ -1,6 +1,6 @@
 # Run the setup tour
 
-The tour asks four questions about how updates are handled, in plain words.
+The tour asks five questions about how updates are handled, in plain words.
 Every answer is saved straight away. About a minute.
 
 ## Step 1 - Open the tour
@@ -11,11 +11,15 @@ Click **[Start the setup]** in the reminder, or type:
 /pluginpulse setup
 ```
 
-The first question opens in a window:
+The first question asks which language in-game messages should use (`en`,
+`pt_BR`, `es`, `de`, `ru`, `pl`, or **Player's language** to match each
+player's Minecraft language). Changing it updates the rest of the tour straight
+away. After that, the next question opens in a window:
 
 <figure><img src="../.gitbook/assets/tour-default-mode.png" alt="PluginPulse setup (1/4): What to do when an update comes out, with Tell me, Download by itself, Only when I ask, Skip, Pause and Stop"><figcaption></figcaption></figure>
 
-* **The top line** says where you are, here question 1 of 4.
+* **The top line** says where you are, here question 2 of 5 (after the
+  language question).
 * **The yellow line** is the question, with what each answer does underneath.
 * **Right now** shows the setting as it is.
 * **The blue answers**, or **Turn on** and **Turn off**, save your answer and

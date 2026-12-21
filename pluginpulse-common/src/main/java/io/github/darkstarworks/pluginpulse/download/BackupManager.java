@@ -18,7 +18,7 @@ import java.util.stream.Stream;
  */
 public final class BackupManager {
 
-    private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
+    private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS");
 
     private final Path backupDir;
     private final int retention;
@@ -35,8 +35,13 @@ public final class BackupManager {
         Files.createDirectories(backupDir);
         String base = stripExtension(currentJar.getFileName().toString());
         String safeVersion = sanitizeVersion(version);
-        Path target = backupDir.resolve(base + "-" + safeVersion + "-" + LocalDateTime.now().format(STAMP) + ".jar.bak");
-        Files.copy(currentJar, target, StandardCopyOption.REPLACE_EXISTING);
+        String prefix = base + "-" + safeVersion + "-" + LocalDateTime.now().format(STAMP);
+        Path target = backupDir.resolve(prefix + ".jar.bak");
+        int counter = 1;
+        while (Files.exists(target)) {
+            target = backupDir.resolve(prefix + "-" + counter++ + ".jar.bak");
+        }
+        Files.copy(currentJar, target);
         prune();
         return target;
     }

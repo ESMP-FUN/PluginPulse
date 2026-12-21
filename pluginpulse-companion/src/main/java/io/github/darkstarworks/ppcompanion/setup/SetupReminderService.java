@@ -39,22 +39,20 @@ public final class SetupReminderService implements Listener {
         if (!player.hasPermission(PERMISSION)) return;
         long now = System.currentTimeMillis();
 
-        if (state.touched()) {
-            if (state.followUpEpoch() != 0L && !state.followUpShown() && now >= state.followUpEpoch()) {
-                later(player, () -> {
-                    texts.send(player, "reminder-resume");
+        synchronized (state) {
+            if (state.touched()) {
+                if (state.followUpEpoch() != 0L && !state.followUpShown() && now >= state.followUpEpoch()) {
                     state.followUpShown(true);
-                });
+                    later(player, () -> texts.send(player, "setup.reminder-resume"));
+                }
+                return;
             }
-            return;
-        }
-        if (state.reminderCount() >= MAX_REMINDERS) return;
-        if (now - state.lastReminderEpoch() < WEEK_MS) return;
-        later(player, () -> {
-            texts.send(player, "reminder");
+            if (state.reminderCount() >= MAX_REMINDERS) return;
+            if (now - state.lastReminderEpoch() < WEEK_MS) return;
             state.reminderCount(state.reminderCount() + 1);
             state.lastReminderEpoch(now);
-        });
+        }
+        later(player, () -> texts.send(player, "setup.reminder"));
     }
 
     /** Two seconds later, once the join messages have gone by. */

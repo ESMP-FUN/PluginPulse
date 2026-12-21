@@ -144,6 +144,9 @@ final class ClassFiles {
         int pulseClass = pool.ref(7, pool.utf8(relocInternal + "/velocity/VelocityPulse"), -1);
         int bootstrap = pool.ref(10, pulseClass, pool.ref(12, pool.utf8("bootstrap"),
                 pool.utf8("(" + proxyDesc + "Ljava/lang/Object;)L" + relocInternal + "/velocity/VelocityUpdater;")));
+        if (pool.next > 0xFFFF) {
+            throw new IllegalStateException("Constant pool overflow while adding Velocity hook");
+        }
 
         ByteArrayOutputStream field = new ByteArrayOutputStream();
         u2(field, 0x0002);

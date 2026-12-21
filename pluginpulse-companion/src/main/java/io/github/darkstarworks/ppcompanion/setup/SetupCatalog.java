@@ -5,12 +5,21 @@ import java.util.List;
 /**
  * The settings the tour walks through, in order. The plugin list itself is not here: a
  * click-through menu can't tell where each plugin publishes its updates, so the finish screen
- * points to config.yml for that. To add a step, add it here and its text in setup-texts.yml;
+ * points to config.yml for that. To add a step, add it here and its text in messages*.yml;
  * SetupCatalogPathsTest checks both exist.
  */
 public final class SetupCatalog {
 
     public static final List<SetupStep> STEPS = List.of(
+            new SetupStep.Choice("language", "language", List.of(
+                    new SetupStep.ChoiceOption("en", "setup.steps.language.options.en", "en"),
+                    new SetupStep.ChoiceOption("pt_br", "setup.steps.language.options.pt_br", "pt_BR"),
+                    new SetupStep.ChoiceOption("es", "setup.steps.language.options.es", "es"),
+                    new SetupStep.ChoiceOption("de", "setup.steps.language.options.de", "de"),
+                    new SetupStep.ChoiceOption("ru", "setup.steps.language.options.ru", "ru"),
+                    new SetupStep.ChoiceOption("pl", "setup.steps.language.options.pl", "pl"),
+                    new SetupStep.ChoiceOption("auto", "setup.steps.language.options.auto", "auto")
+            )),
             new SetupStep.Choice("default-mode", "default-mode", options("default-mode",
                     "notify", "auto-stage", "check-only")),
             new SetupStep.Choice("check-interval", "check-interval-hours", options("check-interval", 1, 3, 6, 12, 24)),
@@ -31,7 +40,7 @@ public final class SetupCatalog {
 
     private static List<SetupStep.ChoiceOption> options(String id, Object... values) {
         return java.util.Arrays.stream(values)
-                .map(v -> new SetupStep.ChoiceOption(v.toString(), "steps." + id + ".options." + v, v))
+                .map(v -> new SetupStep.ChoiceOption(v.toString(), "setup.steps." + id + ".options." + v, v))
                 .toList();
     }
 }

@@ -1,5 +1,6 @@
 package io.github.darkstarworks.ppcompanion.setup;
 
+import io.github.darkstarworks.pluginpulse.notify.NoticeTemplates;
 import org.bukkit.command.CommandSender;
 
 /** Sends MiniMessage text on Paper and the same text without its tags on Spigot. */
@@ -18,8 +19,13 @@ public final class Rich {
         }
     }
 
+    public static String escapeTags(String text) {
+        String safe = NoticeTemplates.safePlain(text);
+        return ADVENTURE ? AdventureSend.escapeTags(safe) : safe;
+    }
+
     static String strip(String s) {
-        return s.replaceAll("<[^<>]*>", "");
+        return NoticeTemplates.stripTags(s);
     }
 
     private static boolean classExists(String name) {
@@ -35,6 +41,10 @@ public final class Rich {
     private static final class AdventureSend {
         static void send(CommandSender sender, String miniMessage) {
             sender.sendMessage(net.kyori.adventure.text.minimessage.MiniMessage.miniMessage().deserialize(miniMessage));
+        }
+
+        static String escapeTags(String text) {
+            return net.kyori.adventure.text.minimessage.MiniMessage.miniMessage().escapeTags(text);
         }
     }
 }

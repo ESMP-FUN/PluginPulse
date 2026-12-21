@@ -60,11 +60,17 @@ public final class CustomJsonSource implements UpdateSource {
     }
 
     static UpdateInfo parse(String json, String track) {
-        JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+        String body = json == null ? "" : json.trim();
+        if (!body.startsWith("{")) {
+            throw new IllegalStateException("Custom manifest answered with "
+                    + (body.startsWith("<") ? "an HTML page" : "something that isn't JSON")
+                    + " instead of a JSON object.");
+        }
+        JsonObject root = JsonParser.parseString(body).getAsJsonObject();
         JsonObject effective = root;
-        if (track != null && !track.isBlank() && root.has("tracks")) {
+        if (track != null && !track.isBlank() && root.has("tracks") && root.get("tracks").isJsonObject()) {
             JsonObject tracks = root.getAsJsonObject("tracks");
-            if (tracks.has(track)) {
+            if (tracks.has(track) && tracks.get(track).isJsonObject()) {
                 // Track object overrides top-level fields.
                 JsonObject merged = root.deepCopy();
                 JsonObject overrides = tracks.getAsJsonObject(track);
@@ -74,20 +80,28 @@ public final class CustomJsonSource implements UpdateSource {
                 effective = merged;
             }
         }
+        if (!effective.has("version") || effective.get("version").isJsonNull()) {
+            throw new IllegalStateException("Custom manifest is missing a 'version' field.");
+        }
         Map<String, String> hashes = new HashMap<>();
         for (String algo : new String[]{"sha512", "sha256", "sha1"}) {
             if (effective.has(algo) && !effective.get(algo).isJsonNull()) {
                 hashes.put(algo, effective.get(algo).getAsString().toLowerCase(Locale.ROOT));
             }
         }
+        long size = effective.has("size") && !effective.get("size").isJsonNull()
+                ? effective.get("size").getAsLong() : -1;
+        boolean restartRequired = !effective.has("restart-required")
+                || effective.get("restart-required").isJsonNull()
+                || effective.get("restart-required").getAsBoolean();
         return new UpdateInfo(
                 effective.get("version").getAsString(),
                 optString(effective, "changelog"),
                 optString(effective, "download"),
                 optString(effective, "filename"),
                 hashes,
-                effective.has("size") ? effective.get("size").getAsLong() : -1,
-                !effective.has("restart-required") || effective.get("restart-required").getAsBoolean(),
+                size,
+                restartRequired,
                 optString(effective, "page"),
                 PublishTime.from(effective, "published", "date_published")
         );

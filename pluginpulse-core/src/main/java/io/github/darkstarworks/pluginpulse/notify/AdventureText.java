@@ -30,4 +30,9 @@ final class AdventureText {
     static void consolePlain(String plainText) {
         Bukkit.getConsoleSender().sendMessage(Component.text(plainText));
     }
+
+    /** Escape MiniMessage tags in untrusted text. */
+    static String escapeTags(String text) {
+        return MiniMessage.miniMessage().escapeTags(text);
+    }
 }

@@ -44,8 +44,9 @@ public final class ModrinthSource implements UpdateSource {
 
     /** The version-list request, filtered by loader and game version. */
     String versionsUrl(SourceContext ctx) {
+        String encodedSlug = URLEncoder.encode(projectSlug, StandardCharsets.UTF_8).replace("+", "%20");
         StringBuilder url = new StringBuilder(API)
-                .append("/project/").append(projectSlug).append("/version");
+                .append("/project/").append(encodedSlug).append("/version");
         String sep = "?";
         // Without a filter the newest version can be a Fabric or NeoForge jar
         // of the same project, so fall back to what this server can run.
@@ -112,7 +113,8 @@ public final class ModrinthSource implements UpdateSource {
             // No track and nothing tagged for this server: skip suffixed builds
             // (other tracks, pre-releases), or a dual-track project's newest
             // "-mc26" upload would be served to every server.
-            chosen = first(pool, v -> !number(v).contains("-"));
+            chosen = first(pool, v -> !number(v).contains("-") && isRelease(v));
+            if (chosen == null) chosen = first(pool, v -> !number(v).contains("-"));
             if (chosen == null && !pool.isEmpty()) chosen = pool.get(0);
         }
         if (chosen == null) return null;
@@ -179,6 +181,15 @@ public final class ModrinthSource implements UpdateSource {
             JsonObject f = el.getAsJsonObject();
             if (f.has("primary") && f.get("primary").getAsBoolean()) return f;
         }
+        for (JsonElement el : files) {
+            JsonObject f = el.getAsJsonObject();
+            if (f.has("filename") && !f.get("filename").isJsonNull()) {
+                String name = f.get("filename").getAsString().toLowerCase(Locale.ROOT);
+                if (name.endsWith(".jar") && !name.contains("-sources") && !name.contains("-javadoc")) {
+                    return f;
+                }
+            }
+        }
         return files.get(0).getAsJsonObject();
     }
 
@@ -186,7 +197,8 @@ public final class ModrinthSource implements UpdateSource {
         StringBuilder sb = new StringBuilder("[");
         for (int i = 0; i < values.size(); i++) {
             if (i > 0) sb.append(',');
-            sb.append('"').append(values.get(i)).append('"');
+            String escaped = values.get(i).replace("\\", "\\\\").replace("\"", "\\\"");
+            sb.append('"').append(escaped).append('"');
         }
         sb.append(']');
         return URLEncoder.encode(sb.toString(), StandardCharsets.UTF_8);

@@ -27,7 +27,7 @@ final class PublishTime {
     static long from(JsonObject obj, String... keys) {
         if (obj == null) return UNKNOWN;
         for (String key : keys) {
-            if (!obj.has(key) || obj.get(key).isJsonNull()) continue;
+            if (!obj.has(key) || obj.get(key).isJsonNull() || !obj.get(key).isJsonPrimitive()) continue;
             long ms = parse(obj.get(key).getAsString());
             if (ms > 0) return ms;
         }

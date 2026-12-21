@@ -4,15 +4,12 @@ import io.github.darkstarworks.pluginpulse.UpdateInfo;
 import io.github.darkstarworks.pluginpulse.source.HttpSupport;
 
 import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.time.Duration;
 import java.util.Map;
 import java.util.logging.Logger;
+import java.util.zip.ZipFile;
 
 /**
  * download -> verify -> backup -> stage. All paths are injected so the pipeline
@@ -21,6 +18,9 @@ import java.util.logging.Logger;
  * the jar in on the next restart (filename must match the live jar exactly).
  */
 public final class DownloadPipeline {
+
+    /** Upper bound on a single downloaded plugin jar (256 MiB). */
+    public static final long MAX_DOWNLOAD_BYTES = 256L * 1024 * 1024;
 
     /** Outcome of a successful staging run. */
     public record StagingResult(Path stagedFile, Path backupFile, HashVerifier.Result hashResult) {
@@ -89,6 +89,10 @@ public final class DownloadPipeline {
                 case VERIFIED -> logger.info("Checksum verified for " + fileName);
             }
 
+            // Ensure the downloaded file is actually a non-empty ZIP/JAR archive before
+            // carrying over or staging (catches HTTP 200 HTML error pages when requireHash is false).
+            verifyJarArchive(tmp, fileName);
+
             try {
                 CarryOver.apply(tmp, currentJar, logger);
             } catch (IOException | RuntimeException e) {
@@ -119,21 +123,31 @@ public final class DownloadPipeline {
     public Path stageLocal(Path jar, Path currentJar) throws IOException {
         Files.createDirectories(updateFolder);
         Path staged = updateFolder.resolve(currentJar.getFileName().toString());
-        Files.copy(jar, staged, StandardCopyOption.REPLACE_EXISTING);
-        return staged;
+        Path tmp = Files.createTempFile(updateFolder, "restore-", ".part");
+        try {
+            Files.copy(jar, tmp, StandardCopyOption.REPLACE_EXISTING);
+            try {
+                Files.move(tmp, staged, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (IOException atomicFailed) {
+                Files.move(tmp, staged, StandardCopyOption.REPLACE_EXISTING);
+            }
+            return staged;
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
     }
 
     private void download(String url, Map<String, String> headers, Path target) throws IOException, InterruptedException {
-        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url))
-                .timeout(Duration.ofMinutes(5))
-                .header("User-Agent", http.userAgent())
-                .GET();
-        headers.forEach(builder::header);
-        HttpResponse<Path> response = http.client().send(builder.build(),
-                HttpResponse.BodyHandlers.ofFile(target));
-        if (response.statusCode() / 100 != 2) {
-            Files.deleteIfExists(target);
-            throw new IOException("Download failed: HTTP " + response.statusCode() + " from " + url);
+        http.download(url, headers, target, MAX_DOWNLOAD_BYTES);
+    }
+
+    private static void verifyJarArchive(Path file, String fileName) throws IOException {
+        try (ZipFile zf = new ZipFile(file.toFile())) {
+            if (zf.size() == 0) {
+                throw new IOException("Downloaded file " + fileName + " is an empty archive.");
+            }
+        } catch (IOException e) {
+            throw new IOException("Downloaded file " + fileName + " is not a valid plugin jar: " + e.getMessage(), e);
         }
     }
 }

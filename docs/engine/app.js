@@ -51,13 +51,19 @@
 
   async function loadAssets() {
     if (assets) return assets;
-    const [core, tpl, velocity] = await Promise.all([
-      fetch('engine/pluginpulse-core.jar').then((r) => r.arrayBuffer()),
-      fetch('engine/wrapper-template.class').then((r) => r.arrayBuffer()),
-      fetch('engine/pluginpulse-velocity.jar').then((r) => r.arrayBuffer()),
+    const fetchBytes = async (url) => {
+      const r = await fetch(url);
+      if (!r.ok) {
+        throw new Error('Could not load ' + url + ' (HTTP ' + r.status + '). Try refreshing the page.');
+      }
+      return new Uint8Array(await r.arrayBuffer());
+    };
+    const [coreJar, wrapperTemplate, velocityJar] = await Promise.all([
+      fetchBytes('engine/pluginpulse-core.jar'),
+      fetchBytes('engine/wrapper-template.class'),
+      fetchBytes('engine/pluginpulse-velocity.jar'),
     ]);
-    assets = { coreJar: new Uint8Array(core), wrapperTemplate: new Uint8Array(tpl),
-      velocityJar: new Uint8Array(velocity) };
+    assets = { coreJar, wrapperTemplate, velocityJar };
     return assets;
   }
 
@@ -98,21 +104,45 @@
     close.addEventListener('click', () => { clearTimeout(timer); hide(); });
   }
 
+  function normalizeModrinth(val) {
+    const s = val.trim();
+    const m = s.match(/modrinth\.com\/(?:plugin|mod|project)\/([^/?#]+)/i);
+    return m ? m[1] : s;
+  }
+
+  function normalizeGitHub(val) {
+    const s = val.trim();
+    const m = s.match(/github\.com\/([^/?#]+\/[^/?#]+)/i);
+    return m ? m[1].replace(/\.git$/i, '') : s;
+  }
+
+  function normalizeHangar(val) {
+    const s = val.trim();
+    const m = s.match(/hangar\.papermc\.io\/[^/?#]+\/([^/?#]+)/i);
+    if (m) return m[1];
+    const parts = s.replace(/\/+$/, '').split('/');
+    return parts.length === 2 && parts[1] ? parts[1] : s;
+  }
+
   function readOptions() {
+    const modrinth = normalizeModrinth($('modrinth').value);
+    const github = normalizeGitHub($('github').value);
+    const hangar = normalizeHangar($('hangar').value);
+    const jenkins = $('jenkins').value.trim();
     // Order the filled-in sources by their chosen priority (#1 first). Ties fall
     // back to the on-screen order (modrinth, github, hangar, jenkins).
     const prio = (id) => parseInt($(id + '-priority').value, 10) || 9;
     const sourceOrder = [
-      { k: 'modrinth', v: $('modrinth').value.trim(), p: prio('modrinth'), d: 0 },
-      { k: 'github', v: $('github').value.trim(), p: prio('github'), d: 1 },
-      { k: 'hangar', v: $('hangar').value.trim(), p: prio('hangar'), d: 2 },
-      { k: 'jenkins', v: $('jenkins').value.trim(), p: prio('jenkins'), d: 3 },
+      { k: 'modrinth', v: modrinth, p: prio('modrinth'), d: 0 },
+      { k: 'github', v: github, p: prio('github'), d: 1 },
+      { k: 'hangar', v: hangar, p: prio('hangar'), d: 2 },
+      { k: 'jenkins', v: jenkins, p: prio('jenkins'), d: 3 },
     ].filter((s) => s.v).sort((a, b) => a.p - b.p || a.d - b.d).map((s) => s.k);
     return {
-      modrinth: $('modrinth').value.trim(),
-      github: $('github').value.trim(),
-      hangar: $('hangar').value.trim(),
-      jenkins: $('jenkins').value.trim(),
+      modrinth,
+      github,
+      hangar,
+      jenkins,
       jenkinsArtifact: $('jenkinsArtifact').value.trim(),
       githubToken: $('githubToken').value.trim(),
       sourceOrder: sourceOrder,
@@ -287,6 +317,12 @@
         lines: ['Use the full job page URL, starting with https://, for example https://ci.athion.net/job/FastAsyncWorldEdit/'] });
       return;
     }
+    if (opts.jenkinsArtifact && !opts.jenkins) {
+      toast({ kind: 'err', title: 'Jenkins file filter without a Jenkins URL',
+        lines: ['The Jenkins file filter box is filled in, but the Jenkins job URL box is empty. '
+          + 'Fill in the Jenkins URL, or clear the filter box.'] });
+      return;
+    }
     if (opts.githubToken && !opts.github) {
       toast({ kind: 'err', title: 'Pass key without a GitHub project',
         lines: ['The pass key box is filled in but the GitHub box is empty. Fill in the GitHub project, '
@@ -304,6 +340,8 @@
             + 'put the real key in a setting of that name on the server.',
         ] });
     }
+    const btn = $('generate');
+    btn.disabled = true;
     try {
       status('Generating...', '');
       const a = await loadAssets();
@@ -318,6 +356,8 @@
       status('Could not process this jar.', 'err');
       toast({ kind: 'err', title: 'Couldn\'t generate the jar',
         lines: [err.message, 'Try Preview jar first to check the plugin can be processed.'] });
+    } finally {
+      btn.disabled = false;
     }
   }
 
@@ -343,6 +383,9 @@
     $('preview').addEventListener('click', preview);
     $('generate').addEventListener('click', generate);
     setupPriorities();
-    loadCounter();
+    const syncHoldHours = () => { $('holdHours').disabled = !$('holdNew').checked; };
+    $('holdNew').addEventListener('change', syncHoldHours);
+    syncHoldHours();
+    if (SHOW_COUNTER) loadCounter();
   });
 })();

@@ -4,13 +4,17 @@ import io.github.darkstarworks.pluginpulse.download.PluginJarLocator;
 import io.github.darkstarworks.pluginpulse.engine.EngineSettings;
 import io.github.darkstarworks.pluginpulse.engine.SourceConfig;
 import io.github.darkstarworks.pluginpulse.engine.UpdateEngine;
+import io.github.darkstarworks.pluginpulse.i18n.MessageResolver;
 import io.github.darkstarworks.pluginpulse.notify.JoinNotifyListener;
+import io.github.darkstarworks.pluginpulse.notify.NoticeTemplates;
 import io.github.darkstarworks.pluginpulse.notify.UpdateNotifier;
 import io.github.darkstarworks.pluginpulse.platform.SchedulerAdapter;
+import io.github.darkstarworks.pluginpulse.source.HttpSupport;
 import io.github.darkstarworks.pluginpulse.source.UpdateSource;
 import io.github.darkstarworks.pluginpulse.version.ServerVersion;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
 import org.bukkit.event.HandlerList;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -58,13 +62,13 @@ public final class Updater {
         this.notifyOnJoin = b.mode.atLeast(UpdateMode.NOTIFY);
         this.selfRegisterCommand = b.selfRegisterCommand;
         this.scheduler = b.scheduler != null ? b.scheduler : SchedulerAdapter.create(b.plugin);
-        this.notifier = new UpdateNotifier(b.prefix, b.commandRoot, b.messageOverrides);
+        this.notifier = new UpdateNotifier(b.prefix, b.commandRoot, b.messageOverrides, b.messages, b.noticeCommands);
         this.jarFileSupplier = b.jarFileSupplier;
         this.reloadEngine = b.reloadEngine;
         EngineSettings settings = new EngineSettings(plugin.getName(), b.currentVersion, b.sources, b.mode,
                 b.checkInterval, b.minimumReleaseAge, b.permission, b.commandRoot, b.track, b.changelogUrl,
                 b.userAgentContact, b.requireHash, b.backupRetention,
-                b.matchServerVersion ? ServerVersion.detect() : null);
+                b.matchServerVersion ? ServerVersion.detect() : null, b.sharedHttpClient, b.messages);
         this.engine = new BukkitEngine(settings);
     }
 
@@ -120,7 +124,7 @@ public final class Updater {
     }
 
     /** Whether the staged update can be applied right now without a restart. */
-    boolean canHotReloadNow() {
+    public boolean canHotReloadNow() {
         return engine.canHotReloadNow();
     }
 
@@ -175,13 +179,44 @@ public final class Updater {
         return engine.holdNotice();
     }
 
+    /** Localized settle-in wait notice for {@code sender}, or null when nothing is held back. */
+    public String holdNoticeFor(CommandSender sender) {
+        return engine.holdNoticeFor(sender);
+    }
+
     public String currentVersion() {
         return engine.currentVersion();
+    }
+
+    /** The version currently downloaded and waiting to be installed, or null. */
+    public String stagedVersion() {
+        return engine.stagedVersion();
+    }
+
+    /** Tab-completion suggestions for the update subcommand tail. */
+    List<String> tabComplete(String[] args) {
+        return engine.tabComplete(args);
     }
 
     /** One plain-English line on where things stand, for status commands. */
     public String statusLine() {
         return engine.statusLine();
+    }
+
+    /** Localized status line for {@code sender}. */
+    public String statusLineFor(CommandSender sender) {
+        return engine.statusLineFor(sender);
+    }
+
+    /** Player's Minecraft locale string (for example {@code de_de}), or {@code null} for console. */
+    @SuppressWarnings("deprecation")
+    public static String senderLocale(CommandSender sender) {
+        if (!(sender instanceof Player player)) return null;
+        try {
+            return player.getLocale();
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     public String permission() {
@@ -260,15 +295,45 @@ public final class Updater {
         }
 
         @Override
+        protected String senderLocale(CommandSender sender) {
+            return Updater.senderLocale(sender);
+        }
+
+        @Override
+        protected boolean useRichFormatting() {
+            return UpdateNotifier.isAdventurePresent();
+        }
+
+        @Override
+        protected String escapeRichArg(String value) {
+            return UpdateNotifier.escapeTags(value);
+        }
+
+        @Override
+        protected void sendFormatted(CommandSender sender, String key, String fallback,
+                                     Map<String, String> rawArgs, Map<String, String> trustedArgs) {
+            if (messages != null && UpdateNotifier.isAdventurePresent()) {
+                String rendered = messages.formatEscaped(
+                        key, fallback, senderLocale(sender), rawArgs, trustedArgs, UpdateNotifier::escapeTags);
+                UpdateNotifier.sendMiniMessage(sender, rendered);
+                return;
+            }
+            super.sendFormatted(sender, key, fallback, rawArgs, trustedArgs);
+        }
+
+        @Override
         protected CommandSender console() {
             return Bukkit.getConsoleSender();
         }
 
         @Override
         protected void forEachAdmin(Consumer<CommandSender> action) {
-            scheduler.runGlobal(() -> Bukkit.getOnlinePlayers().stream()
-                    .filter(p -> p.hasPermission(permission()))
-                    .forEach(p -> scheduler.runAtEntity(p, () -> action.accept(p))));
+            scheduler.runGlobal(() -> Bukkit.getOnlinePlayers().forEach(p ->
+                    scheduler.runAtEntity(p, () -> {
+                        if (p.isOnline() && p.hasPermission(permission())) {
+                            action.accept(p);
+                        }
+                    })));
         }
 
         @Override
@@ -348,6 +413,9 @@ public final class Updater {
         private Supplier<File> jarFileSupplier;
         private ReloadEngine reloadEngine;
         private boolean matchServerVersion = true;
+        private HttpSupport.SharedClient sharedHttpClient;
+        private MessageResolver messages;
+        private NoticeTemplates.CommandActions noticeCommands;
         private final Map<String, String> messageOverrides = new HashMap<>();
 
         @SuppressWarnings("deprecation") // getDescription() works on both Paper and Spigot;
@@ -511,9 +579,27 @@ public final class Updater {
             return this;
         }
 
+        /** Share one HTTP client pool across multiple updaters owned by the same plugin. */
+        public Builder sharedHttpClient(HttpSupport.SharedClient client) {
+            this.sharedHttpClient = client;
+            return this;
+        }
+
         /** Override a notifier message template (see {@link UpdateNotifier} keys). */
         public Builder message(String key, String miniMessageTemplate) {
             this.messageOverrides.put(key, miniMessageTemplate);
+            return this;
+        }
+
+        /** Supply localized templates for player-facing notices and command replies. */
+        public Builder messages(MessageResolver messages) {
+            this.messages = messages;
+            return this;
+        }
+
+        /** Supply explicit commands for clickable download, ignore and apply buttons. */
+        public Builder noticeCommands(String downloadCommand, String ignoreCommand, String applyCommand) {
+            this.noticeCommands = new NoticeTemplates.CommandActions(downloadCommand, ignoreCommand, applyCommand);
             return this;
         }
 

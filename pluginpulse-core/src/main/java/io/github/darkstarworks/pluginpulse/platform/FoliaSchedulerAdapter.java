@@ -23,7 +23,8 @@ final class FoliaSchedulerAdapter implements SchedulerAdapter {
     @Override
     public TaskHandle runAsyncRepeating(Runnable task, long delayTicks, long periodTicks) {
         ScheduledTask handle = Bukkit.getAsyncScheduler().runAtFixedRate(
-                plugin, t -> task.run(), delayTicks * 50L, periodTicks * 50L, TimeUnit.MILLISECONDS);
+                plugin, t -> task.run(), Math.max(1L, delayTicks * 50L), Math.max(1L, periodTicks * 50L),
+                TimeUnit.MILLISECONDS);
         return handle::cancel;
     }
 

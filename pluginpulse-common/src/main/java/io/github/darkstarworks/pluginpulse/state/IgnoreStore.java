@@ -9,6 +9,7 @@ import io.github.darkstarworks.pluginpulse.UpdateInfo;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
@@ -84,9 +85,23 @@ public final class IgnoreStore {
                 root.addProperty("cachedSource", cachedSource);
                 root.add("cachedInfo", cachedInfo);
             }
-            Files.writeString(file, GSON.toJson(root));
+            writeAtomic(file, GSON.toJson(root));
         } catch (IOException e) {
             logger.log(Level.WARNING, "Could not write updater state " + file + ": " + e.getMessage());
+        }
+    }
+
+    private static void writeAtomic(Path file, String content) throws IOException {
+        Path tmp = Files.createTempFile(file.toAbsolutePath().getParent(), "state-", ".tmp");
+        try {
+            Files.writeString(tmp, content);
+            try {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (IOException atomicFailed) {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(tmp);
         }
     }
 

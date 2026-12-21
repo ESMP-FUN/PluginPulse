@@ -5,8 +5,8 @@ import io.github.darkstarworks.pluginpulse.UpdateMode;
 import io.github.darkstarworks.pluginpulse.UpdateSubcommand;
 import io.github.darkstarworks.pluginpulse.Updater;
 import io.github.darkstarworks.pluginpulse.engine.SourceConfig;
-import io.github.darkstarworks.pluginpulse.notify.UpdateNotifier;
 import io.github.darkstarworks.pluginpulse.platform.SchedulerAdapter;
+import io.github.darkstarworks.pluginpulse.source.HttpSupport;
 import io.github.darkstarworks.pluginpulse.source.UpdateSource;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -46,14 +46,27 @@ public final class CompanionPlugin extends JavaPlugin implements Listener {
     private static final List<String> ACTIONS =
             List.of("list", "check", "download", "apply", "ignore", "unignore", "restore", "reload", "setup");
 
+    /** Reason a configured plugin entry was skipped, localized when shown to a sender. */
+    private record SkippedReason(String key, String fallback, Map<String, String> args) {
+        static SkippedReason of(String key, String fallback) {
+            return new SkippedReason(key, fallback, Map.of());
+        }
+
+        static SkippedReason of(String key, String fallback, Map<String, String> args) {
+            return new SkippedReason(key, fallback, args);
+        }
+    }
+
     /** Immutable snapshots swapped on start/reload/stop so Folia and async reads never race. */
     private volatile Map<String, Updater> updaters = Map.of();
     private volatile Map<String, UpdateSubcommand> subcommands = Map.of();
-    private volatile Map<String, String> skipped = Map.of();
+    private volatile Map<String, SkippedReason> skipped = Map.of();
     /** The plugin instance each updater was built for; a hot reload replaces it. */
     private volatile Map<String, Plugin> targets = Map.of();
 
     private SchedulerAdapter scheduler;
+    private HttpSupport.SharedClient sharedHttp;
+    private CompanionMessages messages;
     private SetupCommand setupCommand;
     private SchedulerAdapter.TaskHandle pendingRestart;
 
@@ -61,11 +74,19 @@ public final class CompanionPlugin extends JavaPlugin implements Listener {
     public void onEnable() {
         saveDefaultConfig();
         scheduler = SchedulerAdapter.create(this);
+        sharedHttp = new HttpSupport.SharedClient();
+        messages = new CompanionMessages();
+        messages.reload(this);
         getLogger().info(ServerSupport.detect().startupLine());
 
         SetupState setupState = new SetupState(getDataFolder());
-        SetupTexts setupTexts = SetupTexts.load(getClassLoader());
-        SetupController controller = new SetupController(this, setupState, this::restartSoon);
+        SetupTexts setupTexts = new SetupTexts(messages.resolver());
+        SetupController controller = new SetupController(this, setupState, changedPath -> {
+            if ("language".equals(changedPath)) {
+                messages.reload(this);
+            }
+            restartSoon();
+        });
         setupCommand = new SetupCommand(this, controller, setupTexts, scheduler);
         getServer().getPluginManager().registerEvents(
                 new SetupReminderService(this, setupState, setupTexts, scheduler), this);
@@ -96,19 +117,21 @@ public final class CompanionPlugin extends JavaPlugin implements Listener {
     }
 
     private synchronized void restartTarget(String name) {
-        ConfigurationSection entry = getConfig().getConfigurationSection("plugins." + name);
+        ConfigurationSection plugins = getConfig().getConfigurationSection("plugins");
+        Object rawEntry = plugins != null ? plugins.getValues(false).get(name) : null;
+        ConfigurationSection entry = rawEntry instanceof ConfigurationSection cs ? cs : null;
         Updater old = updaters.get(name);
         if (old != null) old.shutdown();
         Map<String, Updater> newUpdaters = new LinkedHashMap<>(updaters);
         Map<String, UpdateSubcommand> newSubcommands = new LinkedHashMap<>(subcommands);
-        Map<String, String> newSkipped = new LinkedHashMap<>(skipped);
+        Map<String, SkippedReason> newSkipped = new LinkedHashMap<>(skipped);
         Map<String, Plugin> newTargets = new LinkedHashMap<>(targets);
         newUpdaters.remove(name);
         newSubcommands.remove(name);
         newSkipped.remove(name);
         newTargets.remove(name);
         if (entry == null) {
-            newSkipped.put(name, "malformed config entry");
+            newSkipped.put(name, SkippedReason.of("skipped.malformed", "malformed config entry"));
         } else {
             startTarget(name, entry, defaults(), newUpdaters, newSubcommands, newSkipped, newTargets);
         }
@@ -149,13 +172,14 @@ public final class CompanionPlugin extends JavaPlugin implements Listener {
                 Math.max(1L, getConfig().getLong("check-interval-hours", 6L)),
                 getConfig().getBoolean("hold-new-updates", false),
                 Math.max(1L, getConfig().getLong("hold-new-updates-hours", 18L)),
-                getConfig().getString("default-mode", "notify"));
+                getConfig().getString("default-mode", "notify"),
+                getConfig().getInt("backup-retention", 3));
     }
 
     private synchronized void startAll() {
         Map<String, Updater> newUpdaters = new LinkedHashMap<>();
         Map<String, UpdateSubcommand> newSubcommands = new LinkedHashMap<>();
-        Map<String, String> newSkipped = new LinkedHashMap<>();
+        Map<String, SkippedReason> newSkipped = new LinkedHashMap<>();
         Map<String, Plugin> newTargets = new LinkedHashMap<>();
 
         ConfigurationSection plugins = getConfig().getConfigurationSection("plugins");
@@ -171,7 +195,7 @@ public final class CompanionPlugin extends JavaPlugin implements Listener {
         for (String name : plugins.getKeys(false)) {
             ConfigurationSection entry = plugins.getConfigurationSection(name);
             if (entry == null) {
-                newSkipped.put(name, "malformed config entry");
+                newSkipped.put(name, SkippedReason.of("skipped.malformed", "malformed config entry"));
                 continue;
             }
             startTarget(name, entry, defaults, newUpdaters, newSubcommands, newSkipped, newTargets);
@@ -191,41 +215,61 @@ public final class CompanionPlugin extends JavaPlugin implements Listener {
             pendingRestart = null;
         }
         stopAll();
+        if (sharedHttp != null) {
+            sharedHttp.close();
+            sharedHttp = null;
+        }
     }
 
     /** The top-level config values every entry starts from before its own overrides. */
-    private record Defaults(String contact, long intervalHours, boolean holdNew, long holdHours, String mode) {
+    private record Defaults(String contact, long intervalHours, boolean holdNew, long holdHours,
+                            String mode, int backupRetention) {
     }
 
     private void startTarget(String name, ConfigurationSection entry, Defaults defaults,
                              Map<String, Updater> newUpdaters,
                              Map<String, UpdateSubcommand> newSubcommands,
-                             Map<String, String> newSkipped,
+                             Map<String, SkippedReason> newSkipped,
                              Map<String, Plugin> newTargets) {
-        Plugin target = getServer().getPluginManager().getPlugin(name);
+        Plugin target = findPlugin(name);
         if (target == null) {
-            newSkipped.put(name, "not installed");
+            newSkipped.put(name, SkippedReason.of("skipped.not-installed", "not installed"));
+            return;
+        }
+        if (!target.getName().equals(name)) {
+            getLogger().info(name + ": matched installed plugin '" + target.getName() + "' (different capitalization).");
+        }
+        if (newTargets.values().stream().anyMatch(existing -> existing == target)) {
+            newSkipped.put(name, SkippedReason.of("skipped.duplicate", "duplicate entry for {target}",
+                    Map.of("target", target.getName())));
             return;
         }
         if (!target.isEnabled()) {
-            newSkipped.put(name, "installed but not running (it failed to start or was turned off)");
+            newSkipped.put(name, SkippedReason.of("skipped.not-running",
+                    "installed but not running (it failed to start or was turned off)"));
             return;
         }
         if (!(target instanceof JavaPlugin jp)) {
-            newSkipped.put(name, "not a JavaPlugin (cannot be updated)");
+            newSkipped.put(name, SkippedReason.of("skipped.not-java-plugin",
+                    "not a JavaPlugin (cannot be updated)"));
             return;
         }
 
         List<UpdateSource> sources = SourceConfig.sources(entry::get, SourceConfig.Platform.BUKKIT,
                 getLogger(), name, "for this entry");
         if (sources.isEmpty()) {
-            newSkipped.put(name, "no modrinth/github/hangar/builtbybit/jenkins source configured");
+            newSkipped.put(name, SkippedReason.of("skipped.no-source",
+                    "no modrinth/github/hangar/builtbybit/jenkins source configured"));
             return;
         }
 
-        UpdateMode mode = parseMode(entry.getString("mode", defaults.mode()));
+        String modeName = entry.getString("mode", defaults.mode());
+        if (!SourceConfig.isKnownMode(modeName)) {
+            getLogger().warning(name + ": unknown mode '" + modeName + "', using 'notify'.");
+        }
+        UpdateMode mode = parseMode(modeName);
         if (mode == null) {
-            newSkipped.put(name, "mode: off");
+            newSkipped.put(name, SkippedReason.of("skipped.mode-off", "mode: off"));
             return;
         }
 
@@ -245,25 +289,20 @@ public final class CompanionPlugin extends JavaPlugin implements Listener {
                     .selfRegisterCommand(false)
                     // Notifications and command use are gated by OUR permission so
                     // one grant covers every managed plugin.
-                    .permission("pluginpulse.admin");
-            if (!safeName.isEmpty()) {
-                builder.message(UpdateNotifier.KEY_PLAYER,
-                        "<prefix> <gray>You are using version <yellow><current></yellow>, "
-                                + "latest version is <green><latest></green>."
-                                + "<newline><click:open_url:'<page>'><hover:show_text:'<gray>Open the download page'>"
-                                + "<aqua>[Download Latest Version]</aqua></hover></click>"
-                                + " <click:run_command:'/pluginpulse download " + safeName + "'>"
-                                + "<hover:show_text:'<gray>Download it now, in the background'>"
-                                + "<green>[Download & Install]</green></hover></click>"
-                                + " <click:run_command:'/pluginpulse ignore " + safeName + " <latest>'>"
-                                + "<hover:show_text:'<gray>Hide notifications for this version'>"
-                                + "<gray>[Ignore]</gray></hover></click>");
-                builder.message(UpdateNotifier.KEY_STAGED_RELOAD,
-                        "<prefix> <green>Update <latest> downloaded.</green> "
-                                + "<click:run_command:'/pluginpulse apply " + safeName + "'>"
-                                + "<hover:show_text:'<gray>Install it now, no restart needed'>"
-                                + "<aqua>[Install Now]</aqua></hover></click>");
+                    .permission("pluginpulse.admin")
+                    .backupRetention(entry.getInt("backup-retention", defaults.backupRetention()))
+                    .messages(messages.resolver());
+            if (sharedHttp != null) {
+                builder.sharedHttpClient(sharedHttp);
             }
+            if (!safeName.isEmpty()) {
+                builder.noticeCommands(
+                        "/pluginpulse download " + safeName,
+                        "/pluginpulse ignore " + safeName + " <latest>",
+                        "/pluginpulse apply " + safeName);
+            }
+            String changelogUrl = trimToNull(entry.getString("changelog-url"));
+            if (changelogUrl != null) builder.changelogUrl(changelogUrl);
             // First declared source primary, rest fallbacks.
             builder.source(sources.get(0));
             for (int i = 1; i < sources.size(); i++) builder.fallbackSource(sources.get(i));
@@ -288,9 +327,20 @@ public final class CompanionPlugin extends JavaPlugin implements Listener {
             newSubcommands.put(name, new UpdateSubcommand(updater));
             newTargets.put(name, jp);
         } catch (Exception e) {
-            newSkipped.put(name, "failed to start: " + e.getMessage());
-            getLogger().warning("Could not manage " + name + ": " + e.getMessage());
+            String error = e.getMessage() == null ? "" : e.getMessage();
+            newSkipped.put(name, SkippedReason.of("skipped.failed-to-start", "failed to start: {error}",
+                    Map.of("error", error)));
+            getLogger().warning("Could not manage " + name + ": " + error);
         }
+    }
+
+    private Plugin findPlugin(String name) {
+        Plugin exact = getServer().getPluginManager().getPlugin(name);
+        if (exact != null) return exact;
+        for (Plugin p : getServer().getPluginManager().getPlugins()) {
+            if (p.getName().equalsIgnoreCase(name)) return p;
+        }
+        return null;
     }
 
     private synchronized void stopAll() {
@@ -311,7 +361,7 @@ public final class CompanionPlugin extends JavaPlugin implements Listener {
             return true;
         }
         if (!sender.hasPermission("pluginpulse.admin")) {
-            sender.sendMessage("You don't have permission to manage updates.");
+            messages.send(sender, "commands.no-permission", "You don't have permission to manage updates.");
             return true;
         }
         String action = args.length == 0 ? "list" : args[0].toLowerCase(Locale.ROOT);
@@ -319,17 +369,24 @@ public final class CompanionPlugin extends JavaPlugin implements Listener {
             case "list", "status" -> sendStatus(sender);
             case "reload" -> {
                 synchronized (this) {
+                    if (pendingRestart != null) {
+                        pendingRestart.cancel();
+                        pendingRestart = null;
+                    }
                     stopAll();
                     reloadConfig();
+                    messages.reload(this);
                     startAll();
                 }
-                sender.sendMessage("PluginPulse Companion reloaded: managing "
-                        + updaters.size() + " plugin(s).");
+                messages.send(sender, "commands.reloaded",
+                        "PluginPulse Companion reloaded: managing {count} plugin(s).",
+                        Map.of("count", String.valueOf(updaters.size())));
             }
             case "check", "download", "install", "restore", "apply" -> dispatch(sender, action, args);
             case "ignore", "unignore" -> dispatchVersionAction(sender, action, label, args);
-            default -> sender.sendMessage("Usage: /" + label
-                    + " [list|check|download|apply|ignore|unignore|restore|reload|setup] [plugin|all]");
+            default -> messages.send(sender, "commands.usage",
+                    "Usage: /{label} [list|check|download|apply|ignore|unignore|restore|reload|setup] [plugin|all]",
+                    Map.of("label", label));
         }
         return true;
     }
@@ -353,6 +410,7 @@ public final class CompanionPlugin extends JavaPlugin implements Listener {
                     yield filterPrefix(options, args[1]);
                 }
                 case "ignore", "unignore" -> filterPrefix(new ArrayList<>(live.keySet()), args[1]);
+                case "setup" -> filterPrefix(List.of("start", "continue"), args[1]);
                 default -> List.of();
             };
         }
@@ -373,20 +431,21 @@ public final class CompanionPlugin extends JavaPlugin implements Listener {
         Map<String, UpdateSubcommand> live = this.subcommands;
         String targetArg = args.length >= 2 ? args[1] : "all";
         if (live.isEmpty()) {
-            sender.sendMessage("No plugins are currently being managed.");
+            messages.send(sender, "commands.no-managed", "No plugins are currently being managed.");
             return;
         }
         if ("all".equalsIgnoreCase(targetArg)) {
             live.forEach((name, sub) -> {
-                sender.sendMessage("[" + name + "]");
+                messages.send(sender, "commands.plugin-header", "[{plugin}]", Map.of("plugin", name));
                 sub.handle(sender, new String[]{action});
             });
             return;
         }
         UpdateSubcommand sub = resolve(live, targetArg);
         if (sub == null) {
-            sender.sendMessage("Not a managed plugin: " + targetArg
-                    + ". Managed: " + String.join(", ", live.keySet()));
+            messages.send(sender, "commands.not-managed-list",
+                    "Not a managed plugin: {plugin}. Managed: {managed}",
+                    Map.of("plugin", targetArg, "managed", String.join(", ", live.keySet())));
             return;
         }
         sub.handle(sender, new String[]{action});
@@ -395,14 +454,23 @@ public final class CompanionPlugin extends JavaPlugin implements Listener {
     /** Run ignore/unignore against one named target and a version. */
     private void dispatchVersionAction(CommandSender sender, String action, String label, String[] args) {
         if (args.length < 3) {
-            sender.sendMessage("Usage: /" + label + " " + action + " <plugin> <version>");
+            messages.send(sender, "commands.usage-version",
+                    "Usage: /{label} {action} <plugin> <version>",
+                    Map.of("label", label, "action", action));
             return;
         }
         Map<String, UpdateSubcommand> live = this.subcommands;
         UpdateSubcommand sub = resolve(live, args[1]);
         if (sub == null) {
-            sender.sendMessage("Not a managed plugin: " + args[1]
-                    + (live.isEmpty() ? "." : ". Managed: " + String.join(", ", live.keySet())));
+            if (live.isEmpty()) {
+                messages.send(sender, "commands.not-managed-empty",
+                        "Not a managed plugin: {plugin}.",
+                        Map.of("plugin", args[1]));
+            } else {
+                messages.send(sender, "commands.not-managed-list",
+                        "Not a managed plugin: {plugin}. Managed: {managed}",
+                        Map.of("plugin", args[1], "managed", String.join(", ", live.keySet())));
+            }
             return;
         }
         sub.handle(sender, new String[]{action, args[2]});
@@ -429,14 +497,23 @@ public final class CompanionPlugin extends JavaPlugin implements Listener {
 
     private void sendStatus(CommandSender sender) {
         Map<String, Updater> live = this.updaters;
-        Map<String, String> skippedNow = this.skipped;
-        sender.sendMessage("PluginPulse Companion: managing " + live.size() + " plugin(s):");
-        live.forEach((name, updater) -> {
-            sender.sendMessage(" - " + name + ": " + updater.statusLine());
-        });
+        Map<String, SkippedReason> skippedNow = this.skipped;
+        messages.send(sender, "commands.status-header",
+                "PluginPulse Companion: managing {count} plugin(s):",
+                Map.of("count", String.valueOf(live.size())));
+        live.forEach((name, updater) -> messages.send(sender, "commands.status-entry",
+                " - {plugin}: {status}",
+                Map.of("plugin", name),
+                Map.of("status", updater.statusLineFor(sender))));
         if (!skippedNow.isEmpty()) {
-            sender.sendMessage("Skipped:");
-            skippedNow.forEach((name, why) -> sender.sendMessage(" - " + name + ": " + why));
+            messages.send(sender, "commands.skipped-header", "Skipped:");
+            skippedNow.forEach((name, why) -> {
+                String reason = messages.format(sender, why.key(), why.fallback(), why.args());
+                messages.send(sender, "commands.skipped-entry",
+                        " - {plugin}: {reason}",
+                        Map.of("plugin", name),
+                        Map.of("reason", reason));
+            });
         }
     }
 

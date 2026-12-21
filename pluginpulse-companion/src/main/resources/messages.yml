@@ -1,0 +1,193 @@
+# ==============================================================================
+#  PluginPulse Companion - Messages
+# ==============================================================================
+#
+#  Every line in this file is commented out on purpose.
+#  PluginPulse uses the language chosen in config.yml ("language: en", "pt_BR",
+#  "es", "de", "ru", "pl", or "auto" to follow each player's Minecraft language).
+#
+#  To change any line yourself:
+#    1. Remove the "# " from the section header(s) above it and from that line.
+#    2. Edit the text after the colon. Keep placeholders like {plugin} or <latest>.
+#    3. Run /pluginpulse reload.
+#
+#  Your uncommented edits always win over the built-in translations.
+#  Formatting uses MiniMessage tags like <gray>, <green> and <yellow>. On Spigot,
+#  tags are stripped automatically and plain text is sent instead.
+#  Console log lines always stay in English so errors remain easy to search.
+
+notices:
+  player: "<prefix> <gray>You are using version <yellow><current></yellow>, latest version is <green><latest></green>.<newline><click:open_url:'<page>'><hover:show_text:'<gray>Open the download page'><aqua>[Download Latest Version]</aqua></hover></click>"
+  download-button: " <click:run_command:'<download_cmd>'><hover:show_text:'<gray>Download it now, in the background'><green>[Download & Install]</green></hover></click>"
+  ignore-button: " <click:run_command:'<ignore_cmd>'><hover:show_text:'<gray>Hide notifications for this version'><gray>[Ignore]</gray></hover></click>"
+  staged-reload: "<prefix> <green>Update <latest> downloaded.</green> <click:run_command:'<apply_cmd>'><hover:show_text:'<gray>Install it now, no restart needed'><aqua>[Install Now]</aqua></hover></click>"
+  staged-restart: "<prefix> <green>Update <latest> downloaded and staged.</green> <gray>Restart the server to apply it.</gray>"
+  plain-player: "{prefix} Update available: {latest} (current: {current})."
+  plain-page: " Download: {page}"
+  plain-download-hint: "  Run '{command}' to install."
+  plain-staged-apply-hint: " Run '{command}' to install it now."
+
+commands:
+  no-permission: "You don't have permission to manage updates."
+  reloaded: "PluginPulse Companion reloaded: managing {count} plugin(s)."
+  usage: "Usage: /{label} [list|check|download|apply|ignore|unignore|restore|reload|setup] [plugin|all]"
+  usage-version: "Usage: /{label} {action} <plugin> <version>"
+  no-managed: "No plugins are currently being managed."
+  plugin-header: "[{plugin}]"
+  not-managed-list: "Not a managed plugin: {plugin}. Managed: {managed}"
+  not-managed-empty: "Not a managed plugin: {plugin}."
+  status-header: "PluginPulse Companion: managing {count} plugin(s):"
+  status-entry: " - {plugin}: {status}"
+  skipped-header: "Skipped:"
+  skipped-entry: " - {plugin}: {reason}"
+
+skipped:
+  malformed: "malformed config entry"
+  not-installed: "not installed"
+  duplicate: "duplicate entry for {target}"
+  not-running: "installed but not running (it failed to start or was turned off)"
+  not-java-plugin: "not a JavaPlugin (cannot be updated)"
+  no-source: "no modrinth/github/hangar/builtbybit/jenkins source configured"
+  mode-off: "mode: off"
+  failed-to-start: "failed to start: {error}"
+
+engine:
+  usage-ignore: "Usage: update ignore <version>"
+  ignored-version: "Ignoring version {version} (until a newer release)."
+  usage-unignore: "Usage: update unignore <version>"
+  unignored-version: "No longer ignoring version {version}."
+  status-prefix: "Status: {status}"
+  unknown-action: "Unknown update action. Try: check, download, apply, ignore <version>, unignore <version>, restore, status"
+  check-running: "{plugin}: a check is already running. Try again in a moment."
+  check-held: "{plugin}: {notice}"
+  check-ignored: "{plugin}: the latest version, {latest}, is on your ignore list. You have {current}."
+  check-up-to-date: "{plugin} is up to date ({current})."
+  check-failed: "{plugin}: the update check failed: {error}"
+  unknown-error: "unknown error"
+  downloads-disabled: "{plugin}: downloads are disabled (mode {mode})."
+  no-update-found: "{plugin}: no update has been found yet. Run a check first."
+  already-downloaded: "{plugin}: {version} is already downloaded. To finish, {hint}."
+  download-in-progress: "{plugin}: a download is already in progress."
+  downloading: "{plugin}: downloading {version} in the background..."
+  downloaded: "{plugin}: downloaded {version}. To finish, {hint}."
+  download-failed: "{plugin}: update failed: {error}"
+  apply-hint-reload-cmd: "apply it now with {command}"
+  apply-hint-reload: "apply it now with the apply command"
+  apply-hint-restart: "restart the server to apply it"
+  restore-no-backups: "{plugin}: no backups found."
+  restore-ready: "{plugin}: the previous version ({file}) is ready. Restart the server to go back to it."
+  restore-failed: "{plugin}: restore failed: {error}"
+  apply-unavailable: "{plugin}: installing without a restart isn't available here. Restart the server to apply the update."
+  apply-nothing-staged: "{plugin}: nothing has been downloaded yet. Run the download command first."
+  apply-refused: "{plugin}: hot reload refused: {reason} Restart the server to apply the staged update."
+  apply-in-progress: "{plugin}: a hot reload is already in progress."
+  apply-missing: "{plugin}: the downloaded update is missing. Run the download command again."
+  apply-starting: "{plugin}: hot-reloading to {version}: watch the console for the outcome."
+  apply-failed: "{plugin}: hot reload failed: {error}. A restart may be needed."
+  hold-notice: "version {latest} is out (you have {current}), but it is brand new. It will be offered in about {hours} hour(s). New releases have to be available for {min_hours} hour(s) first, so a quick fix-up release can land before this server takes one. Use the download command to install it right away anyway."
+  status-staged: "update {version} is downloaded and ready ({hint})."
+  status-available: "update available: {latest} (you have {current})."
+  status-waiting: "waiting: {notice}"
+  status-not-checked: "no update check has run yet (you have {current}). Run the check command to check now."
+  status-failed: "the last update check failed ({error}). You have {current}."
+  status-failed-no-error: "the last update check failed. You have {current}."
+  status-ignored: "the latest version, {latest}, is on your ignore list. You have {current}."
+  status-up-to-date: "up to date ({current}) as of the last check."
+
+setup:
+  intro:
+    - "<aqua>PluginPulse setup"
+    - "<gray>Five questions about how your plugins are kept up to date. Every answer counts straight away."
+    - "<gray>Click an answer, or Skip to keep the setting as it is."
+  complete:
+    - "<green>That's everything. Your answers are saved in config.yml."
+    - "<gray>Last step: list the plugins to keep up to date in plugins/PluginPulseCompanion/config.yml, then type <white>/pluginpulse reload</white>."
+    - "<gray>Run <white>/pluginpulse setup</white> again at any time to change your answers."
+  reminder:
+    - "<aqua>[PluginPulse] <gray>Want to set up how your plugins are kept up to date? <click:run_command:'/pluginpulse setup'><hover:show_text:'<gray>Start the setup'><green>[Start the setup]</green></hover></click>"
+    - "<dark_gray>This reminder can be turned off with setup-reminder in config.yml."
+  reminder-resume:
+    - "<aqua>[PluginPulse] <gray>You started the setup but didn't finish it. <click:run_command:'/pluginpulse setup continue'><hover:show_text:'<gray>Carry on where you stopped'><green>[Carry on]</green></hover></click>"
+  usage: "<gray>Type <white>/pluginpulse setup</white> to start, or <white>/pluginpulse setup continue</white> to carry on where you paused."
+  missing-option: "<red>Pick one of the answers by clicking it."
+  invalid-step: "<red>That question is no longer there. Type <white>/pluginpulse setup</white> to start again."
+  paused: "<yellow>Setup paused. Type <white>/pluginpulse setup continue</white> to carry on later."
+  stopped: "<gray>Setup stopped. Your answers so far are saved."
+  no-permission: "<red>You need the pluginpulse.setup permission for this."
+  player-only: "<red>The setup runs in game. Join the server and type <white>/pluginpulse setup</white>."
+  ui:
+    dialog-title: "PluginPulse setup ({step}/{total})"
+    chat-header: "<dark_aqua><st>               </st> <gold>PluginPulse setup <gray>({step}/{total})</gray></gold> <dark_aqua><st>               </st>"
+    complete-title: "Setup complete"
+    currently: "Right now: "
+    "on": "On"
+    "off": "Off"
+    turn-on: "Turn on"
+    turn-off: "Turn off"
+    turn-on-hover: "Turn this on"
+    turn-off-hover: "Turn this off"
+    use-hover: "Use this"
+    back: "Back"
+    back-hover: "Back one question"
+    skip: "Skip"
+    skip-hover: "Leave it as it is and go on"
+    pause: "Pause"
+    pause-hover: "Carry on later with /pluginpulse setup continue"
+    stop: "Stop"
+    stop-hover: "End the setup"
+    done: "Done"
+    not-set: "not set"
+  steps:
+    language:
+      title: "Which language should messages use?"
+      desc:
+        - "The language for every in-game message, update notice and this setup tour."
+        - "Picking Player's language uses each player's own Minecraft language (falling back to English). Your own edits in messages.yml always win."
+      options:
+        en: "English"
+        pt_br: "Português"
+        es: "Español"
+        de: "Deutsch"
+        ru: "Русский"
+        pl: "Polski"
+        auto: "Player's language"
+    default-mode:
+      title: "What to do when an update comes out"
+      desc:
+        - "This is what happens for every plugin you list, unless you give one its own choice later."
+        - "Tell me: admins get a message when they join, with a button to install it. Nothing is downloaded until someone clicks."
+        - "Download by itself: every update is fetched as soon as it is found and installed at the next restart."
+        - "Only when I ask: nothing is said. Only /pluginpulse shows what is new."
+      options:
+        notify: "Tell me"
+        auto-stage: "Download by itself"
+        check-only: "Only when I ask"
+    check-interval:
+      title: "How often to look for updates"
+      desc:
+        - "PluginPulse asks each plugin's download page for news this often."
+        - "Every 6 hours suits most servers. Looking more often finds updates sooner but asks the download sites more."
+      options:
+        "1": "Every hour"
+        "3": "Every 3 hours"
+        "6": "Every 6 hours"
+        "12": "Every 12 hours"
+        "24": "Once a day"
+    hold-new-updates:
+      title: "Let brand-new releases settle first"
+      desc:
+        - "Sometimes an update turns out to be broken, and the author puts out a fix a few hours later."
+        - "On: a release is left alone until it has been out for a while (the next question), so the fix usually comes first."
+        - "Off: updates are taken as soon as they appear."
+        - "You can always install one straight away yourself with /pluginpulse download."
+    hold-hours:
+      title: "How long a new release has to wait"
+      desc:
+        - "Only used when the waiting from the last question is on."
+        - "18 hours means a release published in the evening is taken the next afternoon."
+      options:
+        "6": "6 hours"
+        "12": "12 hours"
+        "18": "18 hours"
+        "24": "A day"
+        "48": "2 days"

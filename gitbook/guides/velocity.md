@@ -13,7 +13,7 @@ what you see.
 1. Download **`pluginpulse-companion-velocity-<version>.jar`** from
    [Modrinth](https://modrinth.com/plugin/pluginpulse) or the
    [GitHub releases page](https://github.com/ESMP-FUN/PluginPulse/releases).
-   It runs on Velocity 3.4 to 4.3.
+   It runs on Velocity 3.4 to 4.4.
 2. Put it in the proxy's `plugins` folder and restart the proxy.
 
 ```
@@ -25,8 +25,11 @@ what you see.
 Open `plugins/pluginpulse/config.yml`. It has the same parts as the server
 version:
 
-* `[Part 1]`: your email address or website in `user-agent-contact`, and how
-  often to look.
+* `[Part 1]`: `language` (`en`, `pt_BR`, `es`, `de`, `ru`, `pl` or `auto`),
+  your email address or website in `user-agent-contact`, and how often to look.
+  To edit any in-game line yourself, uncomment it in
+  `plugins/pluginpulse/messages.yml` (see
+  [Language and messages.yml](../reference/language-and-messages.md)).
 * `[Part 2]`: one entry per plugin. The name on the left is the plugin's id as
   `/velocity plugins` shows it.
 * `[Waiting]`: let brand-new releases settle, as on a server.

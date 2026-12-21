@@ -1,16 +1,19 @@
 package io.github.darkstarworks.ppcompanion.setup;
 
+import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 /**
  * The engine behind the tour, shared by the Dialog and chat renderers: each admin's position,
@@ -20,11 +23,15 @@ public final class SetupController {
 
     private final JavaPlugin plugin;
     private final SetupState state;
-    private final Runnable onChange;
+    private final Consumer<String> onChange;
     // In memory; saved only on Pause.
     private final Map<UUID, Integer> progress = new ConcurrentHashMap<>();
 
     public SetupController(JavaPlugin plugin, SetupState state, Runnable onChange) {
+        this(plugin, state, ignored -> onChange.run());
+    }
+
+    public SetupController(JavaPlugin plugin, SetupState state, Consumer<String> onChange) {
         this.plugin = plugin;
         this.state = state;
         this.onChange = onChange;
@@ -112,17 +119,29 @@ public final class SetupController {
      * Changes the one line of config.yml that holds {@code path} and leaves the rest of the file
      * as it is. saveConfig would drop the empty "plugins:" list and the comments above it.
      */
-    public void apply(String path, Object value) {
+    public synchronized void apply(String path, Object value) {
         plugin.getConfig().set(path, value);
         Path file = plugin.getDataFolder().toPath().resolve("config.yml");
         try {
+            if (file.getParent() != null) Files.createDirectories(file.getParent());
             List<String> lines = Files.exists(file)
                     ? new ArrayList<>(Files.readAllLines(file, StandardCharsets.UTF_8)) : new ArrayList<>();
-            Files.write(file, withValue(lines, path, value), StandardCharsets.UTF_8);
+            List<String> updated = withValue(lines, path, value);
+            Path tmp = Files.createTempFile(file.toAbsolutePath().getParent(), "config-", ".tmp");
+            try {
+                Files.write(tmp, updated, StandardCharsets.UTF_8);
+                try {
+                    Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                } catch (IOException atomicFailed) {
+                    Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+                }
+            } finally {
+                Files.deleteIfExists(tmp);
+            }
         } catch (IOException e) {
             plugin.getLogger().warning("Could not save " + path + " to config.yml: " + e.getMessage());
         }
-        onChange.run();
+        onChange.accept(path);
     }
 
     /** {@code lines} with the top-level {@code key} set to {@code value}, added at the end when missing. */
@@ -149,12 +168,18 @@ public final class SetupController {
     }
 
     /** The label of the answer that matches the current value, or the raw value. */
-    public String currentLabel(SetupStep.Choice step, SetupTexts texts) {
+    public String currentLabel(SetupStep.Choice step, SetupTexts texts, CommandSender sender) {
         Object value = currentValue(step.configPath());
-        if (value == null) return "not set";
+        if ("language".equals(step.configPath())) {
+            return texts.displayLanguage(sender, value);
+        }
+        if (value == null) {
+            String notSet = texts.template(sender, "setup.ui.not-set");
+            return notSet != null ? notSet : "not set";
+        }
         for (SetupStep.ChoiceOption opt : step.options()) {
             if (opt.value().toString().equalsIgnoreCase(value.toString())) {
-                String label = texts.template(opt.labelKey());
+                String label = texts.template(sender, opt.labelKey());
                 return label != null ? label : opt.optionId();
             }
         }

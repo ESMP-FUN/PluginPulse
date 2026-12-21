@@ -76,13 +76,21 @@ public final class PluginPulse {
             // hours is never installed here. Off unless switched on.
             boolean holdNew = cfg.getBoolean("hold-new-updates", false);
             long holdHours = cfg.getLong("hold-new-updates-hours", 18L);
-            if (plugin.getConfig().isConfigurationSection("update")) {
-                modeName = plugin.getConfig().getString("update.mode", modeName);
-                intervalHours = plugin.getConfig().getLong("update.check-interval-hours", intervalHours);
-                holdNew = plugin.getConfig().getBoolean("update.hold-new-updates", holdNew);
-                holdHours = plugin.getConfig().getLong("update.hold-new-updates-hours", holdHours);
+            try {
+                if (plugin.getConfig().isConfigurationSection("update")) {
+                    modeName = plugin.getConfig().getString("update.mode", modeName);
+                    intervalHours = plugin.getConfig().getLong("update.check-interval-hours", intervalHours);
+                    holdNew = plugin.getConfig().getBoolean("update.hold-new-updates", holdNew);
+                    holdHours = plugin.getConfig().getLong("update.hold-new-updates-hours", holdHours);
+                }
+            } catch (RuntimeException e) {
+                plugin.getLogger().warning("PluginPulse: could not read update overrides from config.yml ("
+                        + e.getMessage() + "); using defaults from pluginpulse.yml.");
             }
-            if ("off".equalsIgnoreCase(modeName)) {
+            if (!SourceConfig.isKnownMode(modeName)) {
+                plugin.getLogger().warning("PluginPulse: unknown mode '" + modeName + "', using 'notify'.");
+            }
+            if ("off".equalsIgnoreCase(modeName != null ? modeName.trim() : "")) {
                 return null;
             }
 
@@ -121,6 +129,9 @@ public final class PluginPulse {
                 builder.matchServerVersion(cfg.getBoolean("match-server-version", true));
             }
             if (cfg.contains("require-hash")) builder.requireHash(cfg.getBoolean("require-hash", true));
+            if (cfg.contains("backup-retention")) builder.backupRetention(cfg.getInt("backup-retention", 3));
+            String changelogUrl = trimToNull(cfg.getString("changelog-url"));
+            if (changelogUrl != null) builder.changelogUrl(changelogUrl);
 
             // Opt-in no-restart installs. Requires the pluginpulse-hotreload module
             // to be on the classpath; the engine itself still refuses at runtime
@@ -130,6 +141,9 @@ public final class PluginPulse {
                 if (engine != null) builder.reloadEngine(engine);
             }
 
+            if (UPDATERS.containsKey(plugin.getName())) {
+                shutdown(plugin);
+            }
             Updater updater = builder.build();
             updater.start();
             UPDATERS.put(plugin.getName(), updater);

@@ -125,7 +125,7 @@
           </select>
         </div>
         <div class="source-input">
-          <input id="githubToken" type="text"
+          <input id="githubToken" type="text" autocomplete="off" spellcheck="false"
             placeholder="only for a private repository, see the note below">
         </div>
         <p class="hint">Leave the second box empty for a normal, public project. If the code is kept
@@ -176,9 +176,9 @@
       <p class="step-sub">What the plugin does when it finds a newer version.</p>
       <label>Update mode
         <select id="mode">
-          <option value="notify" selected>notify: tell admins on join (nothing is downloaded)</option>
+          <option value="notify" selected>notify: tell admins on join, with a download button</option>
           <option value="check-only">check-only: stay quiet; only answer when asked</option>
-          <option value="download">download: like notify; an admin's click downloads it</option>
+          <option value="download">download: same as notify, kept for older setups</option>
           <option value="auto-stage">auto-stage: download it as soon as it appears</option>
         </select>
       </label>

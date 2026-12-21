@@ -1,6 +1,5 @@
 package io.github.darkstarworks.pluginpulse;
 
-import io.github.darkstarworks.pluginpulse.engine.UpdateEngine;
 import org.bukkit.command.CommandSender;
 
 import java.util.List;
@@ -30,8 +29,8 @@ public final class UpdateSubcommand {
         return updater.handle(sender, args);
     }
 
-    /** Tab-completion options for the first argument after "update". */
+    /** Tab-completion options for the arguments after "update". */
     public List<String> tabComplete(String[] args) {
-        return args.length <= 1 ? UpdateEngine.ACTIONS : List.of();
+        return updater.tabComplete(args);
     }
 }

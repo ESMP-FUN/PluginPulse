@@ -389,4 +389,82 @@ class SourceParseTest {
         // Non-overridden fields inherited from the top level.
         assertEquals("Fixed spawn bug", info.changelog());
     }
+
+    @Test
+    void githubTrackFallbackNeverPicksAnotherTrack() {
+        String onlyOtherTrack = """
+                [
+                  {"draft": false, "prerelease": false, "tag_name": "v2.0.0-mc26",
+                   "html_url": "https://github.com/o/r/releases/tag/v2.0.0-mc26", "body": "",
+                   "assets": [{"name": "p-2.0.0-mc26.jar", "size": 1, "browser_download_url": "https://x/a.jar"}]}
+                ]
+                """;
+        assertNull(GitHubReleasesSource.parse(onlyOtherTrack, "mc27", n -> n.endsWith(".jar")));
+    }
+
+    @Test
+    void githubDefaultPreferenceSkipsOtherPlatformJars() {
+        String json = """
+                [
+                  {"draft": false, "prerelease": false, "tag_name": "v2.0.0",
+                   "html_url": "https://github.com/o/r/releases/tag/v2.0.0", "body": "",
+                   "assets": [
+                     {"name": "plugin-velocity-2.0.0.jar", "size": 1, "browser_download_url": "https://x/v.jar"},
+                     {"name": "plugin-2.0.0.jar", "size": 2, "browser_download_url": "https://x/p.jar"}
+                   ]}
+                ]
+                """;
+        assertEquals("plugin-2.0.0.jar",
+                GitHubReleasesSource.parse(json, null, n -> n.endsWith(".jar")).info().fileName());
+    }
+
+    @Test
+    void hangarHandlesExternalPageAndOwnerNamespace() {
+        String json = """
+                {
+                  "name": "3.0.0",
+                  "namespace": {"owner": "RealTeam", "slug": "MyProj"},
+                  "author": "Uploader",
+                  "downloads": {
+                    "PAPER": {
+                      "externalUrl": "https://example.com/plugin-page",
+                      "downloadUrl": null
+                    }
+                  }
+                }
+                """;
+        UpdateInfo info = HangarSource.parse(json, "PAPER", "MyProj");
+        assertNull(info.downloadUrl());
+        assertEquals("https://hangar.papermc.io/RealTeam/MyProj", info.releasePageUrl());
+    }
+
+    @Test
+    void jenkinsPinsBuildUrlAndStripsVPrefix() {
+        String json = """
+                {"artifacts":[{"fileName":"MyPlugin-v1.2.3.jar","relativePath":"MyPlugin-v1.2.3.jar"}],
+                 "number":42,"result":"SUCCESS","url":"https://evil.example.com/job/x/42/"}
+                """;
+        UpdateInfo info = JenkinsSource.parse(json, n -> true, "https://ci.example.org/job/MyPlugin/");
+        assertEquals("1.2.3", info.version());
+        assertEquals("https://ci.example.org/job/MyPlugin/42/artifact/MyPlugin-v1.2.3.jar", info.downloadUrl());
+        JenkinsSource a = new JenkinsSource("https://ci.example.org/job/X/", JenkinsSource.artifactRegex("Paper"), "Paper");
+        JenkinsSource b = new JenkinsSource("https://ci.example.org/job/X/", JenkinsSource.artifactRegex("Bukkit"), "Bukkit");
+        assertFalse(a.cacheKey().equals(b.cacheKey()));
+    }
+
+    @Test
+    void builtByBitHtmlResponseGetsFriendlyError() {
+        Exception e = assertThrows(java.io.IOException.class,
+                () -> BuiltByBitSource.parse("<html>challenge</html>", "1"));
+        assertTrue(e.getMessage().contains("HTML page"));
+    }
+
+    @Test
+    void customJsonGuardsNullFieldsAndHtml() {
+        assertThrows(IllegalStateException.class, () -> CustomJsonSource.parse("<html>bad</html>", null));
+        UpdateInfo info = CustomJsonSource.parse(
+                "{\"version\":\"1.0\",\"size\":null,\"restart-required\":null,\"tracks\":null}", null);
+        assertEquals(-1, info.sizeBytes());
+        assertTrue(info.restartRequired());
+    }
 }

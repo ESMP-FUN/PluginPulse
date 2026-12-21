@@ -18,10 +18,26 @@
 # [Part 1] - About you
 # ==============================================================================
 
+# Language for in-game messages and update notices.
+#   en     : English (default)
+#   pt_BR  : Portuguese (Brazil)
+#   es     : Spanish
+#   de     : German
+#   ru     : Russian
+#   pl     : Polish
+#   auto   : match each player's own Minecraft language (English fallback)
+# Console logs always stay in English so errors stay easy to search.
+# To change any wording yourself, uncomment lines in messages.yml.
+language: en
+
 # A way to reach you, sent along when PluginPulse asks Modrinth and the other
 # sites for updates. Modrinth's rules require one. An email address or the
 # address of your website both work.
 user-agent-contact: "PASTE-YOUR-EMAIL-OR-WEBSITE-HERE"
+
+# What happens when an update is found, for every plugin below that doesn't
+# say otherwise with its own "mode:" line.
+default-mode: notify
 
 # How often to look for updates, in hours (at least 1). A restart or reload
 # doesn't look again sooner. If a site can't be reached, the console warns once

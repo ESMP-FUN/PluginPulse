@@ -28,6 +28,18 @@ public final class GitHubReleasesSource implements UpdateSource {
         return n.endsWith(".jar") && !n.contains("-sources") && !n.contains("-javadoc");
     };
 
+    private static final String[] OTHER_PLATFORM_MARKERS = {
+            "velocity", "bungee", "waterfall", "fabric", "forge", "neoforge", "sponge"
+    };
+
+    private static boolean hasOtherPlatformMarker(String name) {
+        String n = name.toLowerCase(Locale.ROOT);
+        for (String marker : OTHER_PLATFORM_MARKERS) {
+            if (n.contains(marker)) return true;
+        }
+        return false;
+    }
+
     private final String repo; // "owner/name"
     private final String token; // optional, for private repos
     private final Predicate<String> assetFilter;
@@ -83,7 +95,7 @@ public final class GitHubReleasesSource implements UpdateSource {
         if (hasToken()) {
             headers.put("Authorization", "Bearer " + token);
         }
-        String json = ctx.http().get("https://api.github.com/repos/" + repo + "/releases?per_page=15", headers);
+        String json = ctx.http().get("https://api.github.com/repos/" + repo + "/releases?per_page=30", headers);
         Parsed parsed = parse(json, ctx.track(), assetFilter, preferredAsset);
         if (parsed == null) {
             throw new IllegalStateException("GitHub repo " + repo + " has no matching releases");
@@ -99,7 +111,10 @@ public final class GitHubReleasesSource implements UpdateSource {
         // Sidecar checksum fetch requires a second request; only when no digest.
         if (info.hashes().isEmpty() && parsed.sha256SidecarUrl != null) {
             try {
-                String body = ctx.http().get(parsed.sha256SidecarUrl, headers).trim();
+                boolean useApi = hasToken() && parsed.sha256SidecarApiUrl != null;
+                String sidecarUrl = useApi ? parsed.sha256SidecarApiUrl : parsed.sha256SidecarUrl;
+                Map<String, String> sidecarHeaders = useApi ? downloadHeaders() : headers;
+                String body = ctx.http().get(sidecarUrl, sidecarHeaders).trim();
                 String hex = body.split("\\s+")[0];
                 if (hex.matches("[0-9a-fA-F]{64}")) {
                     return withHash(info, "sha256", hex.toLowerCase(Locale.ROOT));
@@ -111,7 +126,7 @@ public final class GitHubReleasesSource implements UpdateSource {
         return info;
     }
 
-    record Parsed(UpdateInfo info, String sha256SidecarUrl, String apiAssetUrl) {
+    record Parsed(UpdateInfo info, String sha256SidecarUrl, String sha256SidecarApiUrl, String apiAssetUrl) {
     }
 
     /**
@@ -136,11 +151,14 @@ public final class GitHubReleasesSource implements UpdateSource {
                     chosen = r;
                     break;
                 }
+                // Only fall back to a plain release without a suffix, never another track's jar.
+                if (!tag.contains("-") && fallback == null) fallback = r;
             } else if (!tag.contains("-")) {
                 chosen = r;
                 break;
+            } else if (fallback == null) {
+                fallback = r;
             }
-            if (fallback == null) fallback = r;
         }
         if (chosen == null) chosen = fallback;
         if (chosen == null) return null;
@@ -152,13 +170,16 @@ public final class GitHubReleasesSource implements UpdateSource {
 
         JsonObject asset = null;
         String sidecarUrl = null;
+        String sidecarApiUrl = null;
         JsonArray assets = chosen.getAsJsonArray("assets");
         if (assets != null) {
+            Predicate<String> effectivePreferred = preferredAsset != null
+                    ? preferredAsset : name -> !hasOtherPlatformMarker(name);
             for (JsonElement el : assets) {
                 JsonObject a = el.getAsJsonObject();
                 String name = a.get("name").getAsString();
                 if (!assetFilter.test(name)) continue;
-                if (preferredAsset != null && preferredAsset.test(name)) {
+                if (effectivePreferred.test(name)) {
                     asset = a;
                     break;
                 }
@@ -170,6 +191,9 @@ public final class GitHubReleasesSource implements UpdateSource {
                     JsonObject a = el.getAsJsonObject();
                     if (a.get("name").getAsString().equalsIgnoreCase(want)) {
                         sidecarUrl = a.get("browser_download_url").getAsString();
+                        if (a.has("url") && !a.get("url").isJsonNull()) {
+                            sidecarApiUrl = a.get("url").getAsString();
+                        }
                         break;
                     }
                 }
@@ -203,7 +227,7 @@ public final class GitHubReleasesSource implements UpdateSource {
         long published = PublishTime.from(chosen, "published_at", "created_at");
         UpdateInfo info = new UpdateInfo(version, changelog, downloadUrl, fileName, hashes, size, true,
                 pageUrl, published);
-        return new Parsed(info, sidecarUrl, apiAssetUrl);
+        return new Parsed(info, sidecarUrl, sidecarApiUrl, apiAssetUrl);
     }
 
     private static UpdateInfo withHash(UpdateInfo info, String algo, String hex) {

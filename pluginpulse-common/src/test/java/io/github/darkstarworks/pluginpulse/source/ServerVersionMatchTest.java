@@ -60,4 +60,17 @@ class ServerVersionMatchTest {
         UpdateInfo info = ModrinthSource.parse(withBeta.replace("\"26.3\"]", "\"26.3\", \"26.2\"]"), null, "p", "26.2");
         assertEquals("2.2.2-mc26", info.version());
     }
+
+    @Test
+    void unmatchedPrefersReleaseOverUndashedBeta() {
+        String json = """
+                [
+                  {"id": "b", "version_number": "2.0.0", "version_type": "beta",
+                   "files": [{"url": "u2", "filename": "p-2.0.0.jar", "primary": true, "hashes": {}}]},
+                  {"id": "a", "version_number": "1.9.0", "version_type": "release",
+                   "files": [{"url": "u1", "filename": "p-1.9.0.jar", "primary": true, "hashes": {}}]}
+                ]
+                """;
+        assertEquals("1.9.0", ModrinthSource.parse(json, null, "p", "9.9").version());
+    }
 }

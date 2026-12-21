@@ -12,7 +12,7 @@ Get **`pluginpulse-companion-<version>.jar`** from
 [GitHub releases page](https://github.com/ESMP-FUN/PluginPulse/releases).
 
 It is the same file for every regular server: Paper, Purpur, Folia and Spigot,
-from Minecraft 1.20.5 up to 26.4. You need Java 21 or newer, which every
+from Minecraft 1.20.5 up to 26.4.1. You need Java 21 or newer, which every
 server from 1.20.5 on already uses.
 
 {% hint style="info" %}
@@ -32,7 +32,7 @@ without a restart there:
 
 ```
 [PluginPulseCompanion] Enabling PluginPulseCompanion v0.12.0
-[PluginPulseCompanion] Running on Minecraft 26.4, using the support for Paper 1.20.5 and newer. Plugins set to hot-reload: true can be updated without a restart where it is safe.
+[PluginPulseCompanion] Running on Minecraft 26.4.1, using the support for Paper 1.20.5 and newer. Plugins set to hot-reload: true can be updated without a restart where it is safe.
 [PluginPulseCompanion] No plugins configured yet: edit config.yml and run /pluginpulse reload.
 ```
 

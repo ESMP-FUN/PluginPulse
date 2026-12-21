@@ -18,6 +18,18 @@
 # [Part 1] - About you
 # ==============================================================================
 
+# Language for in-game messages, update notices and /pluginpulse setup.
+#   en     : English (default)
+#   pt_BR  : Portuguese (Brazil)
+#   es     : Spanish
+#   de     : German
+#   ru     : Russian
+#   pl     : Polish
+#   auto   : match each player's own Minecraft language (English fallback)
+# Console logs always stay in English so errors stay easy to search.
+# To change any wording yourself, uncomment lines in messages.yml.
+language: en
+
 # A way to reach you, sent along when PluginPulse asks Modrinth and the other
 # sites for updates. Modrinth's rules require one. An email address or the
 # address of your website both work.
@@ -82,7 +94,7 @@ plugins:
   #     mode: auto-stage
   #
   #   HangarPlugin:
-  #     hangar: Author/Project-Name  # its Hangar project
+  #     hangar: Project-Name         # its Hangar project name
   #     mode: check-only
   #
   #   PremiumPlugin:                 # a plugin you bought on BuiltByBit

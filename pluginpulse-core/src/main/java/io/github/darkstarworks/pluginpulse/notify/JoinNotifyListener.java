@@ -27,7 +27,10 @@ public final class JoinNotifyListener implements Listener {
         Player player = event.getPlayer();
         if (!player.hasPermission(updater.permission())) return;
         updater.scheduler().runAtEntity(player, () -> {
-            if (player.isOnline()) {
+            if (!player.isOnline()) return;
+            if (pending.version().equalsIgnoreCase(updater.stagedVersion())) {
+                updater.notifier().notifyStaged(player, pending, updater.canHotReloadNow());
+            } else {
                 updater.notifier().notifySender(player, updater.currentVersion(), pending);
             }
         });

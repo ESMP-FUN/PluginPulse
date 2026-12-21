@@ -31,7 +31,7 @@ import java.util.zip.ZipOutputStream;
 public final class CarryOver {
 
     private static final String WRAPPER_SUFFIX = "__Pulse";
-    private static final Pattern MAIN_LINE = Pattern.compile("(?m)^(\\s*main:\\s*)(.*)$");
+    private static final Pattern MAIN_LINE = Pattern.compile("(?m)^(main:\\s*)(.*)$");
     private static final Pattern JSON_MAIN = Pattern.compile("\"main\"\\s*:\\s*\"([^\"]*)\"");
 
     private CarryOver() {
@@ -64,16 +64,23 @@ public final class CarryOver {
             String entry = bukkitDescriptor(fresh);
             String text = entry != null ? new String(fresh.get(entry), StandardCharsets.UTF_8) : null;
             Matcher m = text != null ? MAIN_LINE.matcher(text) : null;
-            String main = m != null && m.find() ? unquote(m.group(2)) : null;
+            String main = m != null && m.find() ? cleanYamlScalar(m.group(2)) : null;
             if (!wiring.bukkitMain.equals(main)) {
                 logger.warning("The new version moved its main class, so its update checks stop here. "
                         + "Run the new jar through the PluginPulse web tool again to keep them.");
                 return false;
             }
             String mainInternal = main.replace('.', '/');
-            replaced.put(entry, MAIN_LINE.matcher(text)
-                    .replaceFirst(Matcher.quoteReplacement(m.group(1) + main + WRAPPER_SUFFIX))
-                    .getBytes(StandardCharsets.UTF_8));
+            for (String descEntry : new String[]{"paper-plugin.yml", "plugin.yml"}) {
+                byte[] descBytes = fresh.get(descEntry);
+                if (descBytes == null) continue;
+                String descText = new String(descBytes, StandardCharsets.UTF_8);
+                Matcher dm = MAIN_LINE.matcher(descText);
+                if (dm.find() && wiring.bukkitMain.equals(cleanYamlScalar(dm.group(2)))) {
+                    replaced.put(descEntry, dm.replaceFirst(Matcher.quoteReplacement(dm.group(1) + main + WRAPPER_SUFFIX))
+                            .getBytes(StandardCharsets.UTF_8));
+                }
+            }
             byte[] mainBytes = fresh.get(mainInternal + ".class");
             if (mainBytes != null) {
                 replaced.put(mainInternal + ".class",
@@ -131,7 +138,7 @@ public final class CarryOver {
             String entry = bukkitDescriptor(jar);
             if (entry != null) {
                 Matcher m = MAIN_LINE.matcher(new String(jar.get(entry), StandardCharsets.UTF_8));
-                String main = m.find() ? unquote(m.group(2)) : "";
+                String main = m.find() ? cleanYamlScalar(m.group(2)) : "";
                 if (main.endsWith(WRAPPER_SUFFIX)) {
                     String original = main.substring(0, main.length() - WRAPPER_SUFFIX.length());
                     String lib = libraryFor(original);
@@ -167,7 +174,7 @@ public final class CarryOver {
         if (entry == null || !jar.containsKey("pluginpulse.yml")) return false;
         Matcher m = MAIN_LINE.matcher(new String(jar.get(entry), StandardCharsets.UTF_8));
         if (!m.find()) return false;
-        String main = unquote(m.group(2));
+        String main = cleanYamlScalar(m.group(2));
         byte[] bytes = jar.get(main.replace('.', '/') + ".class");
         String lib = libraryFor(main);
         return bytes != null && jar.containsKey(lib + "/PluginPulse.class")
@@ -189,8 +196,20 @@ public final class CarryOver {
         return null;
     }
 
-    private static String unquote(String s) {
-        return s.trim().replaceAll("^['\"]|['\"]$", "");
+    private static String cleanYamlScalar(String raw) {
+        String s = raw.trim();
+        if (s.startsWith("'") && s.length() >= 2) {
+            int end = s.indexOf('\'', 1);
+            if (end > 0) return s.substring(1, end);
+        } else if (s.startsWith("\"") && s.length() >= 2) {
+            int end = s.indexOf('"', 1);
+            if (end > 0) return s.substring(1, end);
+        }
+        int comment = s.indexOf(" #");
+        if (comment >= 0) s = s.substring(0, comment).trim();
+        int tabComment = s.indexOf("\t#");
+        if (tabComment >= 0) s = s.substring(0, tabComment).trim();
+        return s.replaceAll("^['\"]|['\"]$", "");
     }
 
     private static boolean isSignature(String name) {

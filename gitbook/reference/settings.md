@@ -7,8 +7,9 @@ own explanation in the file. After a change, type `/pluginpulse reload`.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
+| `language` | `en` | Language for in-game messages: `en`, `pt_BR`, `es`, `de`, `ru`, `pl`, or `auto` (each player's Minecraft language). The tour's first question. See [Language and messages.yml](language-and-messages.md) |
 | `user-agent-contact` | (empty) | Your email address or website. Modrinth asks for one |
-| `default-mode` | `notify` | What happens when an update is found: `notify`, `auto-stage` or `check-only`. The tour's first question |
+| `default-mode` | `notify` | What happens when an update is found: `notify`, `auto-stage` or `check-only` |
 | `check-interval-hours` | `6` | How often to look, in hours (at least 1) |
 
 | Mode | What happens |

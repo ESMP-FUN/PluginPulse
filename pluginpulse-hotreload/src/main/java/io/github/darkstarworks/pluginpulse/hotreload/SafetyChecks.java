@@ -24,6 +24,10 @@ final class SafetyChecks {
         if (isFolia()) {
             return "hot reload is disabled on Folia (regionized schedulers cannot be safely torn down).";
         }
+        if (isPaperPlugin(target)) {
+            return "this plugin uses paper-plugin.yml, which Paper cannot reload while the server runs; "
+                    + "restart the server to apply the update.";
+        }
         List<String> dependents = enabledDependents(target);
         if (!dependents.isEmpty()) {
             return "other enabled plugins depend on " + target.getName() + ": "
@@ -97,6 +101,21 @@ final class SafetyChecks {
             deps.addAll(plugin.getDescription().getSoftDepend());
         }
         return deps;
+    }
+
+    static boolean isPaperPlugin(Plugin target) {
+        if (target.getClass().getClassLoader().getClass().getName().contains("PaperPluginClassLoader")) {
+            return true;
+        }
+        if (!(target instanceof JavaPlugin jp)) return false;
+        try {
+            Path jar = PluginJarLocator.locate(jp, null);
+            try (JarFile jf = new JarFile(jar.toFile())) {
+                return jf.getEntry("paper-plugin.yml") != null;
+            }
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     static boolean isFolia() {

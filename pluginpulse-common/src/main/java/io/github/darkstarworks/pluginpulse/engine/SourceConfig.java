@@ -87,8 +87,9 @@ public final class SourceConfig {
             available.put("builtbybit", new BuiltByBitSource(builtbybit, token));
         }
         if (jenkins != null) {
+            String pattern = cfg.string("jenkins-artifact");
             available.put("jenkins", new JenkinsSource(jenkins,
-                    jenkinsArtifactFilter(cfg.string("jenkins-artifact"), logger, who)));
+                    jenkinsArtifactFilter(pattern, logger, who), pattern));
             // Jenkins archives raw CI artifacts with no checksums; with the
             // require-hash default (true) a download would always be refused.
             if (!cfg.has("require-hash")) {
@@ -100,7 +101,11 @@ public final class SourceConfig {
         List<String> ordered = new ArrayList<>();
         for (String raw : cfg.list("source-order")) {
             String key = raw.trim().toLowerCase(Locale.ROOT);
-            if (available.containsKey(key) && !ordered.contains(key)) ordered.add(key);
+            if (available.containsKey(key)) {
+                if (!ordered.contains(key)) ordered.add(key);
+            } else if (!key.isEmpty()) {
+                logger.warning(who + ": source-order lists '" + raw + "', which is not configured or unknown; ignoring it.");
+            }
         }
         for (String key : available.keySet()) {
             if (!ordered.contains(key)) ordered.add(key);
@@ -112,12 +117,22 @@ public final class SourceConfig {
 
     /** @return the mode, or null when it is "off" */
     public static UpdateMode parseMode(String name) {
-        return switch (name.toLowerCase(Locale.ROOT)) {
+        if (name == null) return UpdateMode.NOTIFY;
+        return switch (name.trim().toLowerCase(Locale.ROOT)) {
             case "off" -> null;
             case "check-only", "check", "silent" -> UpdateMode.CHECK_ONLY;
             case "download" -> UpdateMode.DOWNLOAD;
             case "auto-stage", "auto" -> UpdateMode.AUTO_STAGE;
             default -> UpdateMode.NOTIFY;
+        };
+    }
+
+    /** True when {@code name} is a recognized mode keyword (including "off"). */
+    public static boolean isKnownMode(String name) {
+        if (name == null) return false;
+        return switch (name.trim().toLowerCase(Locale.ROOT)) {
+            case "off", "check-only", "check", "silent", "notify", "download", "auto-stage", "auto" -> true;
+            default -> false;
         };
     }
 

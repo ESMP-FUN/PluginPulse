@@ -4,7 +4,7 @@ import java.util.List;
 
 /**
  * One setting in the {@code /pluginpulse setup} tour. Both renderers read the same catalog; the
- * wording lives in setup-texts.yml under {@code steps.<id>.title} and {@code .desc}.
+ * wording lives in messages.yml under {@code setup.steps.<id>.title} and {@code .desc}.
  */
 public sealed interface SetupStep permits SetupStep.Toggle, SetupStep.Choice {
 
@@ -13,11 +13,11 @@ public sealed interface SetupStep permits SetupStep.Toggle, SetupStep.Choice {
     String configPath();
 
     default String titleKey() {
-        return "steps." + id() + ".title";
+        return "setup.steps." + id() + ".title";
     }
 
     default String descKey() {
-        return "steps." + id() + ".desc";
+        return "setup.steps." + id() + ".desc";
     }
 
     /** A true/false setting: Turn on, Turn off, or skip. */

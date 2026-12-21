@@ -9,8 +9,10 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.logging.Level;
 
@@ -168,6 +170,18 @@ final class CommandRegistration {
 
         @Override
         public List<String> tabComplete(CommandSender sender, String alias, String[] args) {
+            if (permission != null && !sender.hasPermission(permission)) {
+                return List.of();
+            }
+            if (args.length <= 1) {
+                String prefix = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
+                List<String> matches = new ArrayList<>();
+                if ("update".startsWith(prefix)) matches.add("update");
+                for (String action : io.github.darkstarworks.pluginpulse.engine.UpdateEngine.ACTIONS) {
+                    if (action.startsWith(prefix)) matches.add(action);
+                }
+                return matches;
+            }
             return handler.tabComplete(tail(args));
         }
 

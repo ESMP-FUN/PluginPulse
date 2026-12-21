@@ -9,7 +9,7 @@ plugins {
 // are compiled against the oldest Paper API they support (1.21.1) on JDK 21;
 // everything version-sensitive is found by reflection at runtime and fails soft.
 //
-// ./gradlew build -PcheckApi=26.4.build.64-alpha compiles the Paper-side
+// ./gradlew build -PcheckApi=26.4.1.build.81-alpha compiles the Paper-side
 // modules against another Paper API instead (on JDK 25, which Paper 26 needs),
 // to see whether a new Minecraft version breaks anything. Such a build is only
 // for that check, never for release.
@@ -18,7 +18,7 @@ val paperApiVersion: String = checkApi ?: "1.21.1-R0.1-SNAPSHOT"
 val jdkVersion: Int = if (checkApi != null && !checkApi.startsWith("1.")) 25 else 21
 
 // Built against the oldest Velocity API still in use (3.4, Java 21). The same
-// calls exist unchanged up to 4.3, so one jar covers every current proxy.
+// calls exist unchanged up to 4.4, so one jar covers every current proxy.
 val velocityApiVersion = "3.4.0"
 
 // Modules that must never see the Paper API: the shared code and the Velocity side.

@@ -76,6 +76,39 @@ class UpdateEngineNetworkTest {
         assertNull(engine.pendingUpdate());
     }
 
+    @Test
+    void ignoreAndUnignoreUpdateStatusImmediately() {
+        CountingSource source = new CountingSource("ign", "2.0");
+        FakeEngine engine = new FakeEngine(dir, source);
+        engine.start();
+        engine.tick();
+        assertEquals("2.0", engine.pendingUpdate().version());
+
+        engine.ignoreVersion("2.0");
+        assertNull(engine.pendingUpdate());
+        assertTrue(engine.statusLine().contains("ignore list"), engine.statusLine());
+
+        engine.unignoreVersion("2.0");
+        assertEquals("2.0", engine.pendingUpdate().version());
+        assertTrue(engine.statusLine().contains("update available: 2.0"), engine.statusLine());
+    }
+
+    @Test
+    void sameJvmReloadDoesNotIncrementStagedAttempts() {
+        io.github.darkstarworks.pluginpulse.state.PendingUpdateStore store =
+                new io.github.darkstarworks.pluginpulse.state.PendingUpdateStore(
+                        dir.resolve("pluginpulse/pending-update.json"), Logger.getAnonymousLogger());
+        store.save(new io.github.darkstarworks.pluginpulse.state.PendingUpdateStore.Pending(
+                "2.0", null, 0, io.github.darkstarworks.pluginpulse.state.PendingUpdateStore.currentBootId()));
+
+        CountingSource source = new CountingSource("reload", "2.0");
+        FakeEngine engine = new FakeEngine(dir, source);
+        engine.start();
+        assertEquals("2.0", engine.stagedVersion());
+        assertEquals(0, store.load().attempts());
+        assertTrue(engine.statusLine().contains("downloaded and ready"), engine.statusLine());
+    }
+
     private static final class CountingSource implements UpdateSource {
         final AtomicInteger calls = new AtomicInteger();
         final String key;

@@ -7,6 +7,8 @@ import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.Instant;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -18,7 +20,17 @@ import java.util.logging.Logger;
  */
 public final class PendingUpdateStore {
 
-    public record Pending(String stagedVersion, String backupPath, int attempts) {
+    public record Pending(String stagedVersion, String backupPath, int attempts, long bootId) {
+        public Pending(String stagedVersion, String backupPath, int attempts) {
+            this(stagedVersion, backupPath, attempts, 0L);
+        }
+    }
+
+    /** Identifier for the current JVM process, so reloads don't look like failed restarts. */
+    public static long currentBootId() {
+        return ProcessHandle.current().info().startInstant()
+                .map(Instant::toEpochMilli)
+                .orElseGet(() -> ProcessHandle.current().pid());
     }
 
     private static final Gson GSON = new Gson();
@@ -39,7 +51,9 @@ public final class PendingUpdateStore {
                     root.get("stagedVersion").getAsString(),
                     root.has("backupPath") && !root.get("backupPath").isJsonNull()
                             ? root.get("backupPath").getAsString() : null,
-                    root.has("attempts") ? root.get("attempts").getAsInt() : 0);
+                    root.has("attempts") ? root.get("attempts").getAsInt() : 0,
+                    root.has("bootId") && !root.get("bootId").isJsonNull()
+                            ? root.get("bootId").getAsLong() : 0L);
         } catch (Exception e) {
             logger.log(Level.WARNING, "Could not read pending-update marker: " + e.getMessage());
             return null;
@@ -53,7 +67,18 @@ public final class PendingUpdateStore {
             root.addProperty("stagedVersion", pending.stagedVersion());
             root.addProperty("backupPath", pending.backupPath());
             root.addProperty("attempts", pending.attempts());
-            Files.writeString(file, GSON.toJson(root));
+            root.addProperty("bootId", pending.bootId());
+            Path tmp = Files.createTempFile(file.toAbsolutePath().getParent(), "pending-", ".tmp");
+            try {
+                Files.writeString(tmp, GSON.toJson(root));
+                try {
+                    Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                } catch (IOException atomicFailed) {
+                    Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+                }
+            } finally {
+                Files.deleteIfExists(tmp);
+            }
         } catch (IOException e) {
             logger.log(Level.WARNING, "Could not write pending-update marker: " + e.getMessage());
         }

@@ -1,51 +1,55 @@
 package io.github.darkstarworks.ppcompanion.setup;
 
+import io.github.darkstarworks.pluginpulse.Updater;
+import io.github.darkstarworks.pluginpulse.i18n.MessageCatalog;
+import io.github.darkstarworks.pluginpulse.i18n.MessageResolver;
+import io.github.darkstarworks.pluginpulse.notify.NoticeTemplates;
 import org.bukkit.command.CommandSender;
-import org.bukkit.configuration.file.YamlConfiguration;
 
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 /**
- * The tour's wording, read from setup-texts.yml inside the jar. Lines are MiniMessage; on
- * Spigot, which has no MiniMessage, they are sent as plain text.
+ * The tour's wording, backed by the live {@link MessageResolver} so changing the
+ * language on step 1 updates the rest of the tour immediately. Lines use
+ * MiniMessage; on Spigot they are sent as plain text.
  */
 public final class SetupTexts {
 
-    public static final String FILE_NAME = "setup-texts.yml";
+    private final MessageResolver messages;
 
-    private final YamlConfiguration texts;
-
-    public SetupTexts(YamlConfiguration texts) {
-        this.texts = texts;
+    public SetupTexts(MessageResolver messages) {
+        this.messages = messages;
     }
 
-    public static SetupTexts load(ClassLoader loader) {
-        YamlConfiguration yaml = new YamlConfiguration();
-        try (InputStream in = loader.getResourceAsStream(FILE_NAME)) {
-            if (in != null) yaml = YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8));
-        } catch (Exception ignored) {
-            // falls back to the raw keys
+    public String template(CommandSender sender, String key) {
+        return messages.rawOrNull(key, Updater.senderLocale(sender));
+    }
+
+    public String format(CommandSender sender, String key, Map<String, String> args) {
+        String locale = Updater.senderLocale(sender);
+        if (Rich.ADVENTURE) {
+            return messages.formatEscaped(key, key, locale, args, Map.of(), Rich::escapeTags);
         }
-        return new SetupTexts(yaml);
+        return messages.formatPlain(key, key, locale, args, Map.of(), NoticeTemplates::stripTags);
     }
 
-    public String template(String key) {
-        return texts.getString(key);
-    }
-
-    public List<String> lines(String key) {
-        String t = template(key);
-        if (t == null) return List.of();
-        return Arrays.stream(t.stripTrailing().split("\n")).toList();
+    public List<String> lines(CommandSender sender, String key) {
+        return messages.rawList(key, Updater.senderLocale(sender));
     }
 
     public void send(CommandSender sender, String key) {
-        String t = template(key);
-        if (t == null) t = key;
-        for (String line : t.stripTrailing().split("\n")) Rich.send(sender, line);
+        List<String> lines = lines(sender, key);
+        if (lines.isEmpty()) {
+            Rich.send(sender, key);
+            return;
+        }
+        for (String line : lines) {
+            Rich.send(sender, line);
+        }
+    }
+
+    public String displayLanguage(CommandSender sender, Object value) {
+        return MessageCatalog.displayLanguageName(value, messages, Updater.senderLocale(sender));
     }
 }

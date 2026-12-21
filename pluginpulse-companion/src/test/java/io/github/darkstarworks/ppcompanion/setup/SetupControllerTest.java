@@ -22,4 +22,17 @@ class SetupControllerTest {
         assertEquals(List.of("plugins:", "", "default-mode: auto-stage"),
                 SetupController.withValue(lines, "default-mode", "auto-stage"));
     }
+
+    @Test
+    void richStripDropsNestedHoverTags() {
+        String raw = "<aqua>[PluginPulse] <gray>Update? <click:run_command:'/pluginpulse setup'>"
+                + "<hover:show_text:'<gray>Start setup'><green>[Start]</green></hover></click>";
+        assertEquals("[PluginPulse] Update? [Start]", Rich.strip(raw));
+    }
+
+    @Test
+    void richStripKeepsUsageTokens() {
+        assertEquals("Usage: /pluginpulse ignore <plugin> <version>",
+                Rich.strip("<red>Usage: /pluginpulse ignore <plugin> <version>"));
+    }
 }

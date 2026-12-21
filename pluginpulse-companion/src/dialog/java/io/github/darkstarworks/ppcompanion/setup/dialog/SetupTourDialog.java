@@ -20,6 +20,7 @@ import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /** The tour as Paper Dialog screens, one per step. SetupCommand creates it by name. */
 public final class SetupTourDialog implements SetupTour {
@@ -48,73 +49,86 @@ public final class SetupTourDialog implements SetupTour {
         controller.jumpTo(player.getUniqueId(), index);
 
         List<Component> body = new ArrayList<>();
-        body.add(text(step.titleKey()).color(NamedTextColor.YELLOW).decorate(TextDecoration.BOLD));
-        body.addAll(lines(step.descKey()));
-        body.add(currentLine(step));
+        body.add(text(player, step.titleKey()).color(NamedTextColor.YELLOW).decorate(TextDecoration.BOLD));
+        body.addAll(lines(player, step.descKey(), true));
+        body.add(currentLine(player, step));
 
-        show(player, Component.text("PluginPulse setup (" + (index + 1) + "/" + controller.stepCount() + ")",
-                NamedTextColor.AQUA), body, actions(player, step, index));
+        String titleText = texts.format(player, "setup.ui.dialog-title",
+                Map.of("step", String.valueOf(index + 1), "total", String.valueOf(controller.stepCount())));
+        show(player, Component.text(titleText, NamedTextColor.AQUA), body, actions(player, step, index));
     }
 
     @Override
     public void complete(Player player) {
         controller.markComplete();
-        DialogBase base = base(Component.text("Setup complete", NamedTextColor.GREEN), lines("complete"));
-        ActionButton done = button(player, Component.text("Done", NamedTextColor.GREEN), () -> { });
+        String completeTitle = label(player, "setup.ui.complete-title", "Setup complete");
+        String doneLabel = label(player, "setup.ui.done", "Done");
+        DialogBase base = base(Component.text(completeTitle, NamedTextColor.GREEN), lines(player, "setup.complete", false));
+        ActionButton done = button(player, Component.text(doneLabel, NamedTextColor.GREEN), () -> { });
         player.showDialog(Dialog.create(b -> b.empty().base(base).type(DialogType.notice(done))));
     }
 
-    private Component text(String key) {
-        String t = texts.template(key);
+    private Component text(Player player, String key) {
+        String t = texts.template(player, key);
         return mm.deserialize(t != null ? t : key);
     }
 
-    private List<Component> lines(String key) {
-        return texts.lines(key).stream().filter(l -> !l.isBlank()).map(l -> mm.deserialize("<gray>" + l)).toList();
+    private String label(Player player, String key, String fallback) {
+        String t = texts.template(player, key);
+        return t != null ? t : fallback;
     }
 
-    private Component currentLine(SetupStep step) {
-        Component label;
+    private List<Component> lines(Player player, String key, boolean prefixGray) {
+        return texts.lines(player, key).stream()
+                .filter(l -> !l.isBlank())
+                .map(l -> mm.deserialize(prefixGray ? "<gray>" + l : l))
+                .toList();
+    }
+
+    private Component currentLine(Player player, SetupStep step) {
+        Component stateLabel;
         if (step instanceof SetupStep.Toggle toggle) {
             boolean on = controller.isEnabled(toggle.configPath(), toggle.defaultValue());
-            label = on ? Component.text("On", NamedTextColor.GREEN) : Component.text("Off", NamedTextColor.RED);
+            stateLabel = on
+                    ? Component.text(label(player, "setup.ui.on", "On"), NamedTextColor.GREEN)
+                    : Component.text(label(player, "setup.ui.off", "Off"), NamedTextColor.RED);
         } else {
-            label = Component.text(controller.currentLabel((SetupStep.Choice) step, texts), NamedTextColor.WHITE);
+            stateLabel = Component.text(controller.currentLabel((SetupStep.Choice) step, texts, player), NamedTextColor.WHITE);
         }
-        return Component.text("Right now: ", NamedTextColor.GRAY).append(label);
+        return Component.text(label(player, "setup.ui.currently", "Right now: "), NamedTextColor.GRAY).append(stateLabel);
     }
 
     private List<Action> actions(Player player, SetupStep step, int index) {
         List<Action> list = new ArrayList<>();
         if (step instanceof SetupStep.Toggle toggle) {
-            list.add(new Action(Component.text("Turn on", NamedTextColor.GREEN), () -> {
+            list.add(new Action(Component.text(label(player, "setup.ui.turn-on", "Turn on"), NamedTextColor.GREEN), () -> {
                 controller.apply(toggle.configPath(), true);
                 next(player);
             }));
-            list.add(new Action(Component.text("Turn off", NamedTextColor.RED), () -> {
+            list.add(new Action(Component.text(label(player, "setup.ui.turn-off", "Turn off"), NamedTextColor.RED), () -> {
                 controller.apply(toggle.configPath(), false);
                 next(player);
             }));
         } else if (step instanceof SetupStep.Choice choice) {
             for (SetupStep.ChoiceOption opt : choice.options()) {
-                list.add(new Action(text(opt.labelKey()).color(NamedTextColor.AQUA), () -> {
+                list.add(new Action(text(player, opt.labelKey()).color(NamedTextColor.AQUA), () -> {
                     controller.apply(choice.configPath(), opt.value());
                     next(player);
                 }));
             }
         }
         if (index > 0) {
-            list.add(new Action(Component.text("Back", NamedTextColor.GRAY),
+            list.add(new Action(Component.text(label(player, "setup.ui.back", "Back"), NamedTextColor.GRAY),
                     () -> render(player, controller.back(player.getUniqueId()))));
         }
-        list.add(new Action(Component.text("Skip", NamedTextColor.GRAY), () -> next(player)));
-        list.add(new Action(Component.text("Pause", NamedTextColor.YELLOW), () -> {
+        list.add(new Action(Component.text(label(player, "setup.ui.skip", "Skip"), NamedTextColor.GRAY), () -> next(player)));
+        list.add(new Action(Component.text(label(player, "setup.ui.pause", "Pause"), NamedTextColor.YELLOW), () -> {
             controller.pause(player.getUniqueId());
-            texts.send(player, "paused");
+            texts.send(player, "setup.paused");
         }));
-        list.add(new Action(Component.text("Stop", NamedTextColor.RED), () -> {
+        list.add(new Action(Component.text(label(player, "setup.ui.stop", "Stop"), NamedTextColor.RED), () -> {
             controller.stop(player.getUniqueId());
-            texts.send(player, "stopped");
+            texts.send(player, "setup.stopped");
         }));
         return list;
     }
