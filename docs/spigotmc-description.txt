@@ -46,7 +46,7 @@ On Spigot, notices are plain text with the link written out, instead of clickabl
 [SIZE=6][COLOR=#0000ff][B]Setup[/B][/COLOR][/SIZE]
 [LIST=1]
 [*]Drop the jar into [ICODE]plugins/[/ICODE] and start the server.
-[*]Join as an admin and run [ICODE]/pluginpulse setup[/ICODE]: four questions in a menu, every answer works straight away.
+[*]Join as an admin and run [ICODE]/pluginpulse setup[/ICODE]: five questions in a menu, starting with your language, and every answer works straight away.
 [*]List the plugins you want kept up to date in [ICODE]plugins/PluginPulseCompanion/config.yml[/ICODE].
 [*]Run [ICODE]/pluginpulse reload[/ICODE].
 [/LIST]
@@ -80,6 +80,13 @@ Every download is checked against the checksum the author published.
 A damaged or tampered file is never used.
 The old jar is backed up first, and the update is applied on your next restart.
 [/SPOILER]
+[SPOILER="Speaks your language"]
+English, Portuguese (Brazil), Spanish, German, Russian and Polish, or each player's own Minecraft language.
+Change any line yourself in [ICODE]messages.yml[/ICODE].
+The console stays in English, so errors are easy to search for.
+
+More info? [URL='https://esmp-fun.gitbook.io/plugins/pluginpulse/reference/language-and-messages']Read about it in the docs[/URL]
+[/SPOILER]
 [SPOILER="Waits out brand-new releases, if you like"]
 Sometimes an update is broken and fixed a few hours later.
 Switch on [ICODE]hold-new-updates[/ICODE] and PluginPulse waits until a release has been out for 18 hours.
@@ -104,17 +111,18 @@ Every command starts with [ICODE]/pluginpulse[/ICODE] (or [ICODE]/ppc[/ICODE], [
 [*][ICODE]/pluginpulse download [plugin|all][/ICODE] - download the update, ready for the next restart
 [*][ICODE]/pluginpulse apply [plugin|all][/ICODE] - install a downloaded update without a restart (needs [ICODE]hot-reload: true[/ICODE])
 [*][ICODE]/pluginpulse restore [plugin|all][/ICODE] - go back to the previous version on the next restart
-[*][ICODE]/pluginpulse reload[/ICODE] - re-read the settings file
+[*][ICODE]/pluginpulse reload[/ICODE] - re-read the settings and messages files
 [/LIST]
 [ICODE]pluginpulse.admin[/ICODE] can use the commands and sees update notices. OPs have it by default.
 [SPOILER="Settings people change"]
 [CODE=yaml]plugins:
   SomePlugin:
     github: owner/repo           # or modrinth, hangar, jenkins
-    mode: download
+    mode: notify
     hot-reload: false            # true = install without a restart, when it's safe
     match-server-version: true   # take the download made for your Minecraft version
 
+language: en                     # en, pt_BR, es, de, ru, pl, or auto for each player's own
 user-agent-contact: "you@example.com"   # Modrinth asks for a way to reach you
 check-interval-hours: 6
 hold-new-updates: false          # true = wait until a release has been out a while

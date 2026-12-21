@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.13.0] - 2026-12-22
+
+### Added
+- **PluginPulse speaks six languages.** Set `language` in `config.yml` to `en`, `pt_BR`, `es`, `de`, `ru` or `pl`, or to `auto` to match each player's own Minecraft language. It is also the first question of `/pluginpulse setup`, and the rest of the tour switches straight away. The console stays in English, so errors are easy to search for and share.
+- **Change any in-game line yourself in `messages.yml`.** Every line starts switched off with `# `; remove it from the lines you want to change and run `/pluginpulse reload` (or `/pulseproxy reload`). Your own lines always win over the built-in translation.
+- **`default-mode` on Velocity too**, the mode for every plugin on the proxy that doesn't set its own.
+- **Supports Minecraft 26.4.1 and Velocity 4.4.**
+
+### Changed
+- **The setup tour asks five questions**, with the language first.
+- **For Hangar, the project name is enough** (`hangar: Project-Name`). `Owner/Project-Name` still works, and the link in the notice points at the right owner's page.
+- **Hangar checks only offer full releases made for your kind of server.**
+- **GitHub checks look further back** (the newest 30 releases), and when a release has jars for several platforms, one without Velocity, BungeeCord, Fabric, Forge or Sponge in its name is picked first, unless the plugin chooses its own file.
+- **The browser tool takes whole page links.** Paste the Modrinth, GitHub or Hangar address of the project and it keeps just the part it needs.
+
+### Fixed
+- **`mode: off` without quotes turns a plugin off.** The settings reader took a bare `off` as "false", so the plugin kept being checked with an "unknown mode" warning.
+- **A download that isn't a real plugin jar is refused**, such as an error page a site sent instead of the file, and a download over 256 MB is stopped.
+- **A site that asks PluginPulse to wait a very long time no longer stops checks for good.** The wait is capped at once a day, like other failures.
+- **`check-only` notices no longer show a download button.**
+- **Two backups made in the same second no longer overwrite each other**, and putting back an older version with `/pluginpulse restore` can't leave a half-copied jar.
+- **A failed update without a restart rolls back cleanly**, even when the new jar only half loaded. A jar made for both Paper and Spigot can be updated without a restart on Spigot again.
+- **Reloading the companion on a Velocity proxy no longer puts downloaded updates in place while the proxy is running.** They still go in when it shuts down.
+- **A plugin listed with different capitals from `/plugins` is still found**, and the console says which plugin it matched.
+- **A name in `source-order` that isn't set up is reported in the console** instead of being skipped without a word.
+- **Colours and formatting show in the setup window on Paper**, admins with only `pluginpulse.setup` get tab completion for `/pluginpulse setup`, and the proxy only suggests commands to people allowed to run them.
+- **Release notes shown in the console can't change its colours or move the cursor.**
+- **The command-line injector no longer empties the input jar when told to write over it**, and both injectors handle signed jars and plugins already set up once before.
+- **The browser tool reads a plugin's main class correctly** when `plugin.yml` has quotes or a comment on that line, and warns when the Jenkins file filter is filled in without a Jenkins address.
+
+### For developers
+- **Notices take three new placeholders**, `<download_cmd>`, `<ignore_cmd>` and `<apply_cmd>`, for the commands behind the buttons.
+
 ## [0.12.0] - 2026-12-13
 
 ### Added

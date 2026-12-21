@@ -30,7 +30,7 @@ tells you when one is out, and can install it for you.
 <summary><b>Setup</b></summary>
 
 1. Drop the jar into `plugins/` and start the server
-2. Join as an admin and run `/pluginpulse setup`: four questions in a menu, every answer works straight away
+2. Join as an admin and run `/pluginpulse setup`: five questions in a menu, starting with your language, and every answer works straight away
 3. List the plugins you want kept up to date in `plugins/PluginPulseCompanion/config.yml`
 4. Run `/pluginpulse reload`
 
@@ -64,6 +64,11 @@ The plugins you list don't need to know PluginPulse exists.
 - Each plugin gets its own mode, from "just tell me" to fully automatic
 - Every download is checked against the checksum the author published. A damaged or tampered file is never used
 - The old jar is backed up first, and the update is applied on your next restart
+
+**Speaks your language**
+- English, Portuguese (Brazil), Spanish, German, Russian and Polish, or each player's own Minecraft language
+- Change any line yourself in `messages.yml`
+- The console stays in English, so errors are easy to search for
 
 **Waits out brand-new releases, if you like**
 - Sometimes an update is broken and fixed a few hours later
@@ -100,7 +105,7 @@ On Velocity, a downloaded update is installed when the proxy shuts down, because
 | `/pluginpulse download [plugin\|all]` | Download the update, ready for the next restart |
 | `/pluginpulse apply [plugin\|all]` | Install a downloaded update without a restart (needs `hot-reload: true`) |
 | `/pluginpulse restore [plugin\|all]` | Go back to the previous version on the next restart |
-| `/pluginpulse reload` | Re-read the settings file |
+| `/pluginpulse reload` | Re-read the settings and messages files |
 
 Also works as `/ppc` or `/pulse`.
 
@@ -134,10 +139,11 @@ Also works as `/ppc` or `/pulse`.
 plugins:
   SomePlugin:
     github: owner/repo           # or modrinth, hangar, jenkins
-    mode: download
+    mode: notify
     hot-reload: false            # true = install without a restart, when it's safe
     match-server-version: true   # take the download made for your Minecraft version
 
+language: en                     # en, pt_BR, es, de, ru, pl, or auto for each player's own
 user-agent-contact: "you@example.com"   # Modrinth asks for a way to reach you
 check-interval-hours: 6
 hold-new-updates: false          # true = wait until a release has been out a while
@@ -155,7 +161,7 @@ PluginPulse is also a library. Add it to your plugin and it updates itself, with
 
 ```kotlin
 dependencies {
-    implementation("com.github.ESMP-FUN.PluginPulse:pluginpulse-core:v0.12.0")
+    implementation("com.github.ESMP-FUN.PluginPulse:pluginpulse-core:v0.13.0")
 }
 tasks.shadowJar {
     relocate("io.github.darkstarworks.pluginpulse", "my.plugin.libs.pluginpulse")
