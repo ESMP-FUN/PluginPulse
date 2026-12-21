@@ -131,8 +131,9 @@ public final class VelocityPulse {
                         + "when the proxy shuts down instead of with hot-reload.");
             }
 
-            if (UPDATERS.containsKey(plugin)) {
-                shutdown(plugin);
+            VelocityUpdater previous = UPDATERS.remove(plugin);
+            if (previous != null) {
+                previous.shutdown(false);
             }
             VelocityUpdater updater = builder.build();
             updater.start();

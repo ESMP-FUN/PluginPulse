@@ -115,11 +115,12 @@ public final class SourceConfig {
         return sources;
     }
 
-    /** @return the mode, or null when it is "off" */
+    /** @return the mode, or null when it is "off" (or YAML 1.1 coerced "false") */
     public static UpdateMode parseMode(String name) {
         if (name == null) return UpdateMode.NOTIFY;
         return switch (name.trim().toLowerCase(Locale.ROOT)) {
-            case "off" -> null;
+            // Unquoted `mode: off` is parsed by SnakeYAML (YAML 1.1) as Boolean.FALSE ("false").
+            case "off", "false" -> null;
             case "check-only", "check", "silent" -> UpdateMode.CHECK_ONLY;
             case "download" -> UpdateMode.DOWNLOAD;
             case "auto-stage", "auto" -> UpdateMode.AUTO_STAGE;
@@ -127,11 +128,11 @@ public final class SourceConfig {
         };
     }
 
-    /** True when {@code name} is a recognized mode keyword (including "off"). */
+    /** True when {@code name} is a recognized mode keyword (including "off" / YAML 1.1 "false"). */
     public static boolean isKnownMode(String name) {
         if (name == null) return false;
         return switch (name.trim().toLowerCase(Locale.ROOT)) {
-            case "off", "check-only", "check", "silent", "notify", "download", "auto-stage", "auto" -> true;
+            case "off", "false", "check-only", "check", "silent", "notify", "download", "auto-stage", "auto" -> true;
             default -> false;
         };
     }

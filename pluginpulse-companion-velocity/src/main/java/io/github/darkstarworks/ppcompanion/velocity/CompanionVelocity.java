@@ -390,6 +390,9 @@ public final class CompanionVelocity {
 
         @Override
         public List<String> suggest(Invocation invocation) {
+            if (!hasPermission(invocation)) {
+                return List.of();
+            }
             String[] args = invocation.arguments();
             if (args.length <= 1) {
                 return filterPrefix(ACTIONS, args.length == 0 ? "" : args[0]);

@@ -62,10 +62,15 @@ final class JarInspector {
                         + "found in " + jar.getFileName());
             }
 
-            boolean alreadyInjected = zip.stream()
-                    .anyMatch(e -> e.getName().endsWith("/pluginpulse/PluginPulse.class")
-                            || e.getName().endsWith("/pluginpulse/velocity/VelocityPulse.class")
-                            || e.getName().equals("io/github/darkstarworks/pluginpulse/PluginPulse.class"));
+            boolean alreadyInjected = zip.stream().anyMatch(e -> {
+                String n = e.getName();
+                return n.equals("pluginpulse/PluginPulse.class")
+                        || n.endsWith("/pluginpulse/PluginPulse.class")
+                        || n.equals("pluginpulse/velocity/VelocityPulse.class")
+                        || n.endsWith("/pluginpulse/velocity/VelocityPulse.class")
+                        || n.equals("io/github/darkstarworks/pluginpulse/PluginPulse.class")
+                        || n.equals("io/github/darkstarworks/pluginpulse/velocity/VelocityPulse.class");
+            });
             boolean signed = zip.stream().anyMatch(e -> {
                 String n = e.getName().toUpperCase(java.util.Locale.ROOT);
                 return n.startsWith("META-INF/") && (n.endsWith(".SF") || n.endsWith(".RSA")

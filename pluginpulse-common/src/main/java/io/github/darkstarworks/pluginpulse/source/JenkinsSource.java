@@ -170,11 +170,21 @@ public final class JenkinsSource implements UpdateSource {
 
     /** Percent-encode each path segment; Jenkins relative paths can contain spaces. */
     private static String encodePath(String relativePath) {
-        String[] segments = relativePath.split("/");
+        if (relativePath == null || relativePath.isBlank()) {
+            throw new IllegalStateException("Jenkins artifact relativePath is missing or blank");
+        }
+        if (relativePath.startsWith("/") || relativePath.contains("\\")) {
+            throw new IllegalStateException("Invalid Jenkins artifact relativePath: " + relativePath);
+        }
+        String[] segments = relativePath.split("/", -1);
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < segments.length; i++) {
+            String seg = segments[i];
+            if (".".equals(seg) || "..".equals(seg)) {
+                throw new IllegalStateException("Invalid Jenkins artifact relativePath: " + relativePath);
+            }
             if (i > 0) out.append('/');
-            out.append(URLEncoder.encode(segments[i], StandardCharsets.UTF_8).replace("+", "%20"));
+            out.append(URLEncoder.encode(seg, StandardCharsets.UTF_8).replace("+", "%20"));
         }
         return out.toString();
     }

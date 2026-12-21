@@ -467,4 +467,77 @@ class SourceParseTest {
         assertEquals(-1, info.sizeBytes());
         assertTrue(info.restartRequired());
     }
+
+    @Test
+    void hangarGuardsNullFileInfoAndDownloads() {
+        String json = """
+                {
+                  "name": "3.1.0",
+                  "downloads": {
+                    "PAPER": {
+                      "fileInfo": null,
+                      "externalUrl": "https://example.com/release.jar",
+                      "downloadUrl": null
+                    }
+                  }
+                }
+                """;
+        UpdateInfo info = HangarSource.parse(json, "PAPER", "MyProj");
+        assertEquals("3.1.0", info.version());
+        assertEquals("https://example.com/release.jar", info.downloadUrl());
+        assertNull(info.fileName());
+        assertEquals(-1L, info.sizeBytes());
+    }
+
+    @Test
+    void modrinthGuardsNullSizeHashesAndGameVersions() {
+        String json = """
+                [
+                  {
+                    "id": "v1",
+                    "version_number": "1.2.3",
+                    "game_versions": null,
+                    "files": [
+                      {"url": "https://cdn.modrinth.com/a.jar", "filename": "a.jar",
+                       "primary": true, "size": null, "hashes": null}
+                    ]
+                  }
+                ]
+                """;
+        UpdateInfo info = ModrinthSource.parse(json, null, "p", "1.21.4");
+        assertNotNull(info);
+        assertEquals("1.2.3", info.version());
+        assertEquals(-1L, info.sizeBytes());
+        assertTrue(info.hashes().isEmpty());
+    }
+
+    @Test
+    void githubGuardsNullAssets() {
+        String json = """
+                [
+                  {"draft": false, "prerelease": false, "tag_name": "v1.0.0",
+                   "html_url": "https://github.com/o/r/releases/tag/v1.0.0",
+                   "body": "", "assets": null}
+                ]
+                """;
+        GitHubReleasesSource.Parsed parsed = GitHubReleasesSource.parse(json, null, n -> n.endsWith(".jar"));
+        assertNotNull(parsed);
+        assertNull(parsed.info().downloadUrl());
+    }
+
+    @Test
+    void jenkinsRejectsTraversalAndAbsoluteRelativePaths() {
+        String traversal = """
+                {"artifacts":[{"fileName":"secret.jar","relativePath":"../../secret.jar"}],
+                 "number":1,"result":"SUCCESS","url":"https://ci.example.org/job/x/1/"}
+                """;
+        assertThrows(IllegalStateException.class,
+                () -> JenkinsSource.parse(traversal, n -> true, "https://ci.example.org/job/x/"));
+        String absolute = """
+                {"artifacts":[{"fileName":"passwd.jar","relativePath":"/etc/passwd"}],
+                 "number":1,"result":"SUCCESS","url":"https://ci.example.org/job/x/1/"}
+                """;
+        assertThrows(IllegalStateException.class,
+                () -> JenkinsSource.parse(absolute, n -> true, "https://ci.example.org/job/x/"));
+    }
 }

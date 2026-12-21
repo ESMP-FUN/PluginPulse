@@ -127,11 +127,15 @@ public final class ModrinthSource implements UpdateSource {
         if (file != null) {
             downloadUrl = file.get("url").getAsString();
             fileName = file.get("filename").getAsString();
-            if (file.has("size")) size = file.get("size").getAsLong();
-            JsonObject hashObj = file.getAsJsonObject("hashes");
+            if (file.has("size") && !file.get("size").isJsonNull()) size = file.get("size").getAsLong();
+            JsonElement hashEl = file.get("hashes");
+            JsonObject hashObj = hashEl != null && hashEl.isJsonObject() ? hashEl.getAsJsonObject() : null;
             if (hashObj != null) {
                 for (String algo : hashObj.keySet()) {
-                    hashes.put(algo.toLowerCase(Locale.ROOT), hashObj.get(algo).getAsString());
+                    JsonElement val = hashObj.get(algo);
+                    if (val != null && !val.isJsonNull()) {
+                        hashes.put(algo.toLowerCase(Locale.ROOT), val.getAsString());
+                    }
                 }
             }
         }
@@ -160,10 +164,11 @@ public final class ModrinthSource implements UpdateSource {
     }
 
     private static boolean listsGameVersion(JsonObject v, String gameVersion) {
-        JsonArray list = v.getAsJsonArray("game_versions");
+        JsonElement listEl = v.get("game_versions");
+        JsonArray list = listEl != null && listEl.isJsonArray() ? listEl.getAsJsonArray() : null;
         if (list == null) return false;
         for (JsonElement el : list) {
-            if (gameVersion.equals(el.getAsString())) return true;
+            if (el != null && !el.isJsonNull() && gameVersion.equals(el.getAsString())) return true;
         }
         return false;
     }

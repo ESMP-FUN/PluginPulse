@@ -107,12 +107,17 @@ public final class CarryOver {
             if (name.startsWith(wiring.libraryInternal + "/")) replaced.put(name, data);
         });
 
+        boolean hadSignature = fresh.keySet().stream().anyMatch(CarryOver::isSignature);
         Path out = Files.createTempFile(downloaded.toAbsolutePath().getParent(), "carry", ".part");
         try {
             try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(out))) {
                 for (Map.Entry<String, byte[]> e : fresh.entrySet()) {
                     if (replaced.containsKey(e.getKey()) || isSignature(e.getKey())) continue;
-                    write(zip, e.getKey(), e.getValue());
+                    byte[] data = e.getValue();
+                    if (hadSignature && e.getKey().equalsIgnoreCase("META-INF/MANIFEST.MF")) {
+                        data = mainManifestSection(data);
+                    }
+                    write(zip, e.getKey(), data);
                 }
                 for (Map.Entry<String, byte[]> e : replaced.entrySet()) {
                     if (e.getValue() != null) write(zip, e.getKey(), e.getValue());
@@ -216,6 +221,21 @@ public final class CarryOver {
         String u = name.toUpperCase(Locale.ROOT);
         return u.startsWith("META-INF/") && (u.endsWith(".SF") || u.endsWith(".RSA")
                 || u.endsWith(".EC") || u.endsWith(".DSA"));
+    }
+
+    /** Keep only the main manifest section (up to the first blank line) so signed-jar digests don't linger. */
+    private static byte[] mainManifestSection(byte[] manifest) {
+        String text = new String(manifest, StandardCharsets.UTF_8);
+        int crlf = text.indexOf("\r\n\r\n");
+        int lf = text.indexOf("\n\n");
+        int blank;
+        if (crlf >= 0 && lf >= 0) {
+            blank = Math.min(crlf, lf);
+        } else {
+            blank = crlf >= 0 ? crlf : lf;
+        }
+        String head = blank < 0 ? text : text.substring(0, blank) + "\n";
+        return head.getBytes(StandardCharsets.UTF_8);
     }
 
     private static Map<String, byte[]> readAll(Path jar) throws IOException {

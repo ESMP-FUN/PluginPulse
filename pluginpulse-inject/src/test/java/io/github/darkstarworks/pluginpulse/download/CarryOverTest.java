@@ -127,6 +127,37 @@ class CarryOverTest {
         assertArrayEquals(before, Files.readAllBytes(fresh));
     }
 
+    @Test
+    void signedFreshJarStripsSignaturesAndTrimsManifest(@TempDir Path dir) throws Exception {
+        Path injected = inject(dir, jar(dir, "old.jar", SamplePlugin.class, "plugin.yml",
+                yml(SamplePlugin.class, "1.0.0")));
+        Path fresh = dir.resolve("signed-new.jar");
+        try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(fresh))) {
+            out.putNextEntry(new ZipEntry(SamplePlugin.class.getName().replace('.', '/') + ".class"));
+            out.write(classBytes(SamplePlugin.class));
+            out.closeEntry();
+            out.putNextEntry(new ZipEntry("plugin.yml"));
+            out.write(yml(SamplePlugin.class, "2.0.0").getBytes(StandardCharsets.UTF_8));
+            out.closeEntry();
+            out.putNextEntry(new ZipEntry("META-INF/MANIFEST.MF"));
+            out.write("Manifest-Version: 1.0\n\nName: Foo.class\nSHA-256-Digest: abc=\n\n".getBytes(StandardCharsets.UTF_8));
+            out.closeEntry();
+            out.putNextEntry(new ZipEntry("META-INF/TEST.SF"));
+            out.write("Signature-Version: 1.0\n".getBytes(StandardCharsets.UTF_8));
+            out.closeEntry();
+            out.putNextEntry(new ZipEntry("META-INF/TEST.DSA"));
+            out.write(new byte[]{1, 2, 3});
+            out.closeEntry();
+        }
+        assertTrue(CarryOver.apply(fresh, injected, LOG));
+        Map<String, byte[]> out = readAll(fresh);
+        assertFalse(out.containsKey("META-INF/TEST.SF"));
+        assertFalse(out.containsKey("META-INF/TEST.DSA"));
+        String manifest = new String(out.get("META-INF/MANIFEST.MF"), StandardCharsets.UTF_8);
+        assertTrue(manifest.contains("Manifest-Version: 1.0"), manifest);
+        assertFalse(manifest.contains("SHA-256-Digest"), manifest);
+    }
+
     // ==== Helpers ====
 
     private static Path inject(Path dir, Path input) throws IOException {

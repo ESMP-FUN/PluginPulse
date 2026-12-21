@@ -20,8 +20,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 
 /**
  * Shared HTTP client for all sources. Sends a unique identifying User-Agent
@@ -154,12 +154,21 @@ public final class HttpSupport {
             CompletableFuture<HttpResponse<InputStream>> future =
                     client.sendAsync(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
             inFlight.add(future);
+            if (closed) {
+                inFlight.remove(future);
+                future.cancel(true);
+                throw new IOException("HTTP client is shut down");
+            }
             HttpResponse<InputStream> response;
             try {
-                response = future.join();
+                response = future.get();
+            } catch (InterruptedException e) {
+                future.cancel(true);
+                Thread.currentThread().interrupt();
+                throw e;
             } catch (CancellationException e) {
                 throw new InterruptedException("Request cancelled");
-            } catch (CompletionException e) {
+            } catch (ExecutionException e) {
                 Throwable cause = e.getCause();
                 if (cause instanceof IOException io) throw io;
                 if (cause instanceof InterruptedException ie) throw ie;
@@ -183,7 +192,13 @@ public final class HttpSupport {
             if (location == null || location.isBlank()) {
                 throw new IOException("HTTP " + status + " redirect missing Location header from " + current);
             }
-            URI next = validateUri(current.resolve(location.trim()).toString());
+            URI resolved;
+            try {
+                resolved = current.resolve(location.trim());
+            } catch (IllegalArgumentException e) {
+                throw new IOException("Invalid redirect Location header '" + location + "' from " + current, e);
+            }
+            URI next = validateUri(resolved.toString());
             if ("https".equalsIgnoreCase(current.getScheme()) && "http".equalsIgnoreCase(next.getScheme())) {
                 throw new IOException("Refused insecure redirect from HTTPS to HTTP: " + next);
             }
@@ -231,12 +246,16 @@ public final class HttpSupport {
         return "https".equals(scheme) ? 443 : 80;
     }
 
-    private static String readTextBounded(InputStream in, int maxBytes, String url) throws IOException {
+    private String readTextBounded(InputStream in, int maxBytes, String url)
+            throws IOException, InterruptedException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[8192];
         int total = 0;
         int read;
         while ((read = in.read(buf)) != -1) {
+            if (closed || Thread.currentThread().isInterrupted()) {
+                throw new InterruptedException("Request cancelled");
+            }
             total += read;
             if (total > maxBytes) {
                 throw new IOException("Response exceeds maximum allowed size of " + maxBytes + " bytes from " + url);

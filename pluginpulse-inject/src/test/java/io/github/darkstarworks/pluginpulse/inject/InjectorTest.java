@@ -130,6 +130,68 @@ class InjectorTest {
         assertTrue(yaml.contains("\\\"\\ninjected: true"));
     }
 
+    @Test
+    void pulseYamlQuotesYaml11LiteralsAsStrings() {
+        String yaml = PulseYaml.build(new InjectOptions("no", "yes", "null", "true", "/cmd",
+                "off", "me@example.com", "1.20", 6, false, null, false, null));
+        org.yaml.snakeyaml.Yaml parser = new org.yaml.snakeyaml.Yaml(
+                new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
+        Map<?, ?> parsed = parser.load(yaml);
+        assertEquals("no", parsed.get("modrinth"));
+        assertEquals("yes", parsed.get("github"));
+        assertEquals("null", parsed.get("hangar"));
+        assertEquals("true", parsed.get("permission"));
+        assertEquals("off", parsed.get("mode"));
+        assertEquals("1.20", parsed.get("track"));
+    }
+
+    @Test
+    void inPlaceInjectionDoesNotTruncateInput(@TempDir Path dir) throws Exception {
+        Path jar = TestJars.legacyPluginJar(dir, SamplePlugin.class);
+        Injector.Result result = new Injector().inject(jar, jar, opts());
+        assertEquals(Strategy.WRAPPER, result.strategy());
+        Map<String, String> entries = readAll(jar);
+        assertTrue(entries.containsKey("pluginpulse.yml"));
+        assertTrue(entries.get("plugin.yml")
+                .contains("main: io.github.darkstarworks.pluginpulse.inject.fixture.SamplePlugin__Pulse"));
+    }
+
+    @Test
+    void upgradeOnFinalMainDoesNotDoubleInstrument(@TempDir Path dir) throws Exception {
+        Path input = TestJars.legacyPluginJar(dir, FinalSamplePlugin.class);
+        Path once = dir.resolve("final-once.jar");
+        Path twice = dir.resolve("final-twice.jar");
+        new Injector().inject(input, once, opts());
+        InjectOptions upgradeOpts = new InjectOptions("sample-slug", null, null, "sample.admin", "/sample",
+                "notify", "me@example.com", null, 6, true, null, false, null);
+        new Injector().inject(once, twice, upgradeOpts);
+
+        String entry = "io/github/darkstarworks/pluginpulse/inject/fixture/FinalSamplePlugin.class";
+        String pulse = "io/github/darkstarworks/pluginpulse/inject/fixture/pluginpulse/PluginPulse";
+        byte[] bytes;
+        try (ZipFile zip = new ZipFile(twice.toFile())) {
+            bytes = zip.getInputStream(zip.getEntry(entry)).readAllBytes();
+        }
+        int[] counts = new int[2]; // [0] = bootstrap, [1] = shutdown
+        new org.objectweb.asm.ClassReader(bytes).accept(new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) {
+            @Override
+            public org.objectweb.asm.MethodVisitor visitMethod(int access, String name, String desc,
+                                                               String sig, String[] ex) {
+                return new org.objectweb.asm.MethodVisitor(org.objectweb.asm.Opcodes.ASM9) {
+                    @Override
+                    public void visitMethodInsn(int opcode, String owner, String mName, String mDesc, boolean itf) {
+                        if (opcode == org.objectweb.asm.Opcodes.INVOKESTATIC && pulse.equals(owner)) {
+                            if ("bootstrap".equals(mName) && "onEnable".equals(name)) counts[0]++;
+                            if ("shutdown".equals(mName) && "onDisable".equals(name)) counts[1]++;
+                        }
+                    }
+                };
+            }
+        }, 0);
+        assertEquals(1, counts[0], "onEnable should call bootstrap exactly once");
+        assertEquals(1, counts[1], "onDisable should call shutdown exactly once");
+    }
+
     private static Map<String, String> readAll(Path jar) throws IOException {
         Map<String, String> map = new HashMap<>();
         try (ZipFile zip = new ZipFile(jar.toFile())) {

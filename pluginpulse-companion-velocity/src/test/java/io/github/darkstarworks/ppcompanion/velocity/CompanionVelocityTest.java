@@ -52,4 +52,13 @@ class CompanionVelocityTest {
         org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
                 () -> CompanionVelocity.parse("bad: !!java.net.URL [\"http://example.com\"]"));
     }
+
+    @Test
+    void unquotedModeOffIsRecognizedAsOff() {
+        ConfigView cfg = ConfigView.of(CompanionVelocity.parse("mode: off\n"));
+        String modeName = cfg.string("mode");
+        org.junit.jupiter.api.Assertions.assertTrue(
+                io.github.darkstarworks.pluginpulse.engine.SourceConfig.isKnownMode(modeName));
+        assertNull(io.github.darkstarworks.pluginpulse.engine.SourceConfig.parseMode(modeName));
+    }
 }

@@ -171,7 +171,8 @@ public final class GitHubReleasesSource implements UpdateSource {
         JsonObject asset = null;
         String sidecarUrl = null;
         String sidecarApiUrl = null;
-        JsonArray assets = chosen.getAsJsonArray("assets");
+        JsonElement assetsEl = chosen.get("assets");
+        JsonArray assets = assetsEl != null && assetsEl.isJsonArray() ? assetsEl.getAsJsonArray() : null;
         if (assets != null) {
             Predicate<String> effectivePreferred = preferredAsset != null
                     ? preferredAsset : name -> !hasOtherPlatformMarker(name);
@@ -213,7 +214,7 @@ public final class GitHubReleasesSource implements UpdateSource {
                 apiAssetUrl = asset.get("url").getAsString();
             }
             fileName = asset.get("name").getAsString();
-            if (asset.has("size")) size = asset.get("size").getAsLong();
+            if (asset.has("size") && !asset.get("size").isJsonNull()) size = asset.get("size").getAsLong();
             if (asset.has("digest") && !asset.get("digest").isJsonNull()) {
                 String digest = asset.get("digest").getAsString(); // "sha256:<hex>"
                 int colon = digest.indexOf(':');

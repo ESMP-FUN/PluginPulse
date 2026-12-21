@@ -55,16 +55,15 @@ public final class SetupTourDialog implements SetupTour {
 
         String titleText = texts.format(player, "setup.ui.dialog-title",
                 Map.of("step", String.valueOf(index + 1), "total", String.valueOf(controller.stepCount())));
-        show(player, Component.text(titleText, NamedTextColor.AQUA), body, actions(player, step, index));
+        show(player, richText(titleText, NamedTextColor.AQUA), body, actions(player, step, index));
     }
 
     @Override
     public void complete(Player player) {
         controller.markComplete();
-        String completeTitle = label(player, "setup.ui.complete-title", "Setup complete");
-        String doneLabel = label(player, "setup.ui.done", "Done");
-        DialogBase base = base(Component.text(completeTitle, NamedTextColor.GREEN), lines(player, "setup.complete", false));
-        ActionButton done = button(player, Component.text(doneLabel, NamedTextColor.GREEN), () -> { });
+        DialogBase base = base(rich(player, "setup.ui.complete-title", "Setup complete", NamedTextColor.GREEN),
+                lines(player, "setup.complete", false));
+        ActionButton done = button(player, rich(player, "setup.ui.done", "Done", NamedTextColor.GREEN), () -> { });
         player.showDialog(Dialog.create(b -> b.empty().base(base).type(DialogType.notice(done))));
     }
 
@@ -73,9 +72,13 @@ public final class SetupTourDialog implements SetupTour {
         return mm.deserialize(t != null ? t : key);
     }
 
-    private String label(Player player, String key, String fallback) {
+    private Component rich(Player player, String key, String fallback, NamedTextColor defaultColor) {
         String t = texts.template(player, key);
-        return t != null ? t : fallback;
+        return richText(t != null ? t : fallback, defaultColor);
+    }
+
+    private Component richText(String miniMessage, NamedTextColor defaultColor) {
+        return mm.deserialize(miniMessage == null ? "" : miniMessage).colorIfAbsent(defaultColor);
     }
 
     private List<Component> lines(Player player, String key, boolean prefixGray) {
@@ -90,43 +93,43 @@ public final class SetupTourDialog implements SetupTour {
         if (step instanceof SetupStep.Toggle toggle) {
             boolean on = controller.isEnabled(toggle.configPath(), toggle.defaultValue());
             stateLabel = on
-                    ? Component.text(label(player, "setup.ui.on", "On"), NamedTextColor.GREEN)
-                    : Component.text(label(player, "setup.ui.off", "Off"), NamedTextColor.RED);
+                    ? rich(player, "setup.ui.on", "On", NamedTextColor.GREEN)
+                    : rich(player, "setup.ui.off", "Off", NamedTextColor.RED);
         } else {
-            stateLabel = Component.text(controller.currentLabel((SetupStep.Choice) step, texts, player), NamedTextColor.WHITE);
+            stateLabel = richText(controller.currentLabel((SetupStep.Choice) step, texts, player), NamedTextColor.WHITE);
         }
-        return Component.text(label(player, "setup.ui.currently", "Right now: "), NamedTextColor.GRAY).append(stateLabel);
+        return rich(player, "setup.ui.currently", "Right now: ", NamedTextColor.GRAY).append(stateLabel);
     }
 
     private List<Action> actions(Player player, SetupStep step, int index) {
         List<Action> list = new ArrayList<>();
         if (step instanceof SetupStep.Toggle toggle) {
-            list.add(new Action(Component.text(label(player, "setup.ui.turn-on", "Turn on"), NamedTextColor.GREEN), () -> {
+            list.add(new Action(rich(player, "setup.ui.turn-on", "Turn on", NamedTextColor.GREEN), () -> {
                 controller.apply(toggle.configPath(), true);
                 next(player);
             }));
-            list.add(new Action(Component.text(label(player, "setup.ui.turn-off", "Turn off"), NamedTextColor.RED), () -> {
+            list.add(new Action(rich(player, "setup.ui.turn-off", "Turn off", NamedTextColor.RED), () -> {
                 controller.apply(toggle.configPath(), false);
                 next(player);
             }));
         } else if (step instanceof SetupStep.Choice choice) {
             for (SetupStep.ChoiceOption opt : choice.options()) {
-                list.add(new Action(text(player, opt.labelKey()).color(NamedTextColor.AQUA), () -> {
+                list.add(new Action(rich(player, opt.labelKey(), opt.labelKey(), NamedTextColor.AQUA), () -> {
                     controller.apply(choice.configPath(), opt.value());
                     next(player);
                 }));
             }
         }
         if (index > 0) {
-            list.add(new Action(Component.text(label(player, "setup.ui.back", "Back"), NamedTextColor.GRAY),
+            list.add(new Action(rich(player, "setup.ui.back", "Back", NamedTextColor.GRAY),
                     () -> render(player, controller.back(player.getUniqueId()))));
         }
-        list.add(new Action(Component.text(label(player, "setup.ui.skip", "Skip"), NamedTextColor.GRAY), () -> next(player)));
-        list.add(new Action(Component.text(label(player, "setup.ui.pause", "Pause"), NamedTextColor.YELLOW), () -> {
+        list.add(new Action(rich(player, "setup.ui.skip", "Skip", NamedTextColor.GRAY), () -> next(player)));
+        list.add(new Action(rich(player, "setup.ui.pause", "Pause", NamedTextColor.YELLOW), () -> {
             controller.pause(player.getUniqueId());
             texts.send(player, "setup.paused");
         }));
-        list.add(new Action(Component.text(label(player, "setup.ui.stop", "Stop"), NamedTextColor.RED), () -> {
+        list.add(new Action(rich(player, "setup.ui.stop", "Stop", NamedTextColor.RED), () -> {
             controller.stop(player.getUniqueId());
             texts.send(player, "setup.stopped");
         }));

@@ -48,6 +48,7 @@ public abstract class UpdateEngine<S> {
     private final Duration minimumReleaseAge;
     private final String permission;
     private final String commandRoot;
+    private final String applyCommand;
     private final String track;
     private final String changelogUrl;
     private final String serverVersion;
@@ -92,6 +93,7 @@ public abstract class UpdateEngine<S> {
         this.minimumReleaseAge = s.minimumReleaseAge();
         this.permission = s.permission();
         this.commandRoot = s.commandRoot();
+        this.applyCommand = s.applyCommand();
         this.track = s.track();
         this.changelogUrl = s.changelogUrl();
         this.serverVersion = s.serverVersion();
@@ -242,17 +244,22 @@ public abstract class UpdateEngine<S> {
             }
             return;
         }
-        UpdateInfo held = heldUpdate;
-        if (held != null && System.currentTimeMillis() >= heldUntilEpochMs) {
+        long now = System.currentTimeMillis();
+        if (schedule.due(now)) {
+            runCheck(true, null);
+            return;
+        }
+        if (heldUpdate != null && now >= heldUntilEpochMs) {
             if (!checking.compareAndSet(false, true)) return;
             try {
-                handleResult(evaluate(held), true, null);
+                UpdateInfo currentHeld = heldUpdate;
+                if (currentHeld != null && System.currentTimeMillis() >= heldUntilEpochMs) {
+                    handleResult(evaluate(currentHeld), true, null);
+                }
             } finally {
                 checking.set(false);
             }
-            return;
         }
-        if (schedule.due(System.currentTimeMillis())) runCheck(true, null);
     }
 
     /** Stop checking and abort any request in flight. */
@@ -305,9 +312,35 @@ public abstract class UpdateEngine<S> {
         return messages.formatPlain(key, fallback, locale, rawArgs, trustedArgs, NoticeTemplates::stripTags);
     }
 
-    private String errorText(Throwable error, String locale, boolean rich) {
-        if (error != null && error.getMessage() != null && !error.getMessage().isBlank()) {
-            return error.getMessage();
+    private void sendEngineMessage(S sender, boolean englishOnly, String key, String fallback,
+                                   Map<String, String> rawArgs, Map<String, String> trustedArgs) {
+        if (englishOnly) {
+            Map<String, String> merged = new java.util.LinkedHashMap<>();
+            if (rawArgs != null) rawArgs.forEach((k, v) -> merged.put(k, NoticeTemplates.safePlain(v)));
+            if (trustedArgs != null) merged.putAll(trustedArgs);
+            sendPlain(sender, MessageResolver.replacePlaceholders(fallback, merged));
+            return;
+        }
+        sendFormatted(sender, key, fallback, rawArgs, trustedArgs);
+    }
+
+    private String formatRawArg(String value, boolean rich, boolean englishOnly) {
+        if (englishOnly || messages == null || !(rich && useRichFormatting())) {
+            return NoticeTemplates.safePlain(value);
+        }
+        return escapeRichArg(value);
+    }
+
+    private String formattedError(Throwable error, String locale, boolean rich, boolean englishOnly) {
+        return formattedErrorMessage(error != null ? error.getMessage() : null, locale, rich, englishOnly);
+    }
+
+    private String formattedErrorMessage(String message, String locale, boolean rich, boolean englishOnly) {
+        if (message != null && !message.isBlank()) {
+            return formatRawArg(message, rich, englishOnly);
+        }
+        if (englishOnly || messages == null) {
+            return "unknown error";
         }
         return formatEngineText("engine.unknown-error", "unknown error", locale, rich, Map.of(), Map.of());
     }
@@ -405,7 +438,8 @@ public abstract class UpdateEngine<S> {
                         Map.of("plugin", pluginName, "current", currentVersion), Map.of());
                 case FAILED -> sendFormatted(sender, "engine.check-failed",
                         "{plugin}: the update check failed: {error}",
-                        Map.of("plugin", pluginName, "error", errorText(result.error(), locale, rich)), Map.of());
+                        Map.of("plugin", pluginName),
+                        Map.of("error", formattedError(result.error(), locale, rich, false)));
             }
         }))));
     }
@@ -479,7 +513,7 @@ public abstract class UpdateEngine<S> {
                     if (info.version().equalsIgnoreCase(stagedVersion)) {
                         announcedVersion = info.version();
                         if (canHotReloadNow()) {
-                            applyNow(console()); // true hands-off: no restart
+                            applyNow(console(), true); // true hands-off: no restart; automatic console stays English
                         } else {
                             announceStaged(info);
                         }
@@ -525,8 +559,12 @@ public abstract class UpdateEngine<S> {
             }
         }
         if (lastError == null) return UpdateCheckResult.failed(null);
-        long siteWaitMs = lastError instanceof HttpSupport.RateLimitedException limited
-                ? limited.waitSeconds() * 1000L : 0L;
+        long siteWaitMs = 0L;
+        if (lastError instanceof HttpSupport.RateLimitedException limited) {
+            long maxWaitSeconds = CheckSchedule.MAX_BACKOFF_MS / 1000L;
+            long cappedSeconds = Math.min(Math.max(0L, limited.waitSeconds()), maxWaitSeconds);
+            siteWaitMs = cappedSeconds * 1000L;
+        }
         boolean firstFailure = schedule.failed(System.currentTimeMillis(), siteWaitMs);
         if (isActive()) {
             String message = "Update check failed: " + lastError.getMessage()
@@ -660,8 +698,8 @@ public abstract class UpdateEngine<S> {
                             Map.of("hint", applyHint(locale, rich)));
                     case FAILED -> sendFormatted(sender, "engine.download-failed",
                             "{plugin}: update failed: {error}",
-                            Map.of("plugin", pluginName, "error", outcome.errorMessage() == null ? "" : outcome.errorMessage()),
-                            Map.of());
+                            Map.of("plugin", pluginName),
+                            Map.of("error", formattedErrorMessage(outcome.errorMessage(), locale, rich, false)));
                 }
                 // Follow-up "ready to install" notice to every admin (not just the
                 // clicker), telling them whether it hot-reloads or needs a restart.
@@ -675,19 +713,28 @@ public abstract class UpdateEngine<S> {
         return hasReloadEngine() && reloadRefusal() == null;
     }
 
+    private String effectiveApplyCommand() {
+        if (applyCommand != null && !applyCommand.isBlank()) {
+            return applyCommand;
+        }
+        return commandRoot != null ? commandRoot + " update apply" : null;
+    }
+
     private String applyHint() {
+        String cmd = effectiveApplyCommand();
         return canHotReloadNow()
-                ? "apply it now with " + (commandRoot != null ? commandRoot + " update apply" : "the apply command")
+                ? "apply it now with " + (cmd != null ? cmd : "the apply command")
                 : restartPhrase() + " to apply it";
     }
 
     private String applyHint(String locale, boolean rich) {
         if (messages == null) return applyHint();
         if (canHotReloadNow()) {
-            if (commandRoot != null) {
+            String cmd = effectiveApplyCommand();
+            if (cmd != null) {
                 return formatEngineText("engine.apply-hint-reload-cmd",
                         "apply it now with {command}",
-                        locale, rich, Map.of("command", commandRoot + " update apply"), Map.of());
+                        locale, rich, Map.of("command", cmd), Map.of());
             }
             return formatEngineText("engine.apply-hint-reload",
                     "apply it now with the apply command",
@@ -759,8 +806,8 @@ public abstract class UpdateEngine<S> {
                 if (finalError != null) {
                     sendFormatted(sender, "engine.restore-failed",
                             "{plugin}: restore failed: {error}",
-                            Map.of("plugin", pluginName, "error", errorText(finalError, senderLocale(sender), useRichFormatting())),
-                            Map.of());
+                            Map.of("plugin", pluginName),
+                            Map.of("error", formattedError(finalError, senderLocale(sender), useRichFormatting(), false)));
                 } else if (finalLatest == null) {
                     sendFormatted(sender, "engine.restore-no-backups",
                             "{plugin}: no backups found.",
@@ -780,9 +827,13 @@ public abstract class UpdateEngine<S> {
      * checks fail. On success the running plugin instance is replaced.
      */
     public void applyNow(S sender) {
+        applyNow(sender, false);
+    }
+
+    private void applyNow(S sender, boolean englishOnly) {
         if (stopped) return;
         if (!hasReloadEngine()) {
-            sendFormatted(sender, "engine.apply-unavailable",
+            sendEngineMessage(sender, englishOnly, "engine.apply-unavailable",
                     "{plugin}: installing without a restart isn't available here. "
                             + capitalize(restartPhrase()) + " to apply the update.",
                     Map.of("plugin", pluginName), Map.of());
@@ -790,21 +841,21 @@ public abstract class UpdateEngine<S> {
         }
         String staged = stagedVersion;
         if (staged == null) {
-            sendFormatted(sender, "engine.apply-nothing-staged",
+            sendEngineMessage(sender, englishOnly, "engine.apply-nothing-staged",
                     "{plugin}: nothing has been downloaded yet. Run the download command first.",
                     Map.of("plugin", pluginName), Map.of());
             return;
         }
         String refusal = reloadRefusal();
         if (refusal != null) {
-            sendFormatted(sender, "engine.apply-refused",
+            sendEngineMessage(sender, englishOnly, "engine.apply-refused",
                     "{plugin}: hot reload refused: {reason} "
                             + capitalize(restartPhrase()) + " to apply the staged update.",
                     Map.of("plugin", pluginName, "reason", refusal), Map.of());
             return;
         }
         if (!applying.compareAndSet(false, true)) {
-            sendFormatted(sender, "engine.apply-in-progress",
+            sendEngineMessage(sender, englishOnly, "engine.apply-in-progress",
                     "{plugin}: a hot reload is already in progress.",
                     Map.of("plugin", pluginName), Map.of());
             return;
@@ -815,7 +866,7 @@ public abstract class UpdateEngine<S> {
                 if (!Files.exists(stagedJar)) {
                     stagedVersion = null;
                     pendingStore.clear();
-                    sendFormatted(sender, "engine.apply-missing",
+                    sendEngineMessage(sender, englishOnly, "engine.apply-missing",
                             "{plugin}: the downloaded update is missing. Run the download command again.",
                             Map.of("plugin", pluginName), Map.of());
                     return;
@@ -823,7 +874,7 @@ public abstract class UpdateEngine<S> {
                 PendingUpdateStore.Pending pending = pendingStore.load();
                 Path backup = pending != null && pending.backupPath() != null
                         ? Path.of(pending.backupPath()) : null;
-                sendFormatted(sender, "engine.apply-starting",
+                sendEngineMessage(sender, englishOnly, "engine.apply-starting",
                         "{plugin}: hot-reloading to {version}: watch the console for the outcome.",
                         Map.of("plugin", pluginName, "version", staged), Map.of());
                 logger().warning("Hot reload starting: " + currentVersion + " -> " + staged);
@@ -831,10 +882,10 @@ public abstract class UpdateEngine<S> {
                 reload(stagedJar, backup);
             } catch (Exception e) {
                 logger().log(Level.SEVERE, "Hot reload failed", e);
-                sendFormatted(sender, "engine.apply-failed",
+                sendEngineMessage(sender, englishOnly, "engine.apply-failed",
                         "{plugin}: hot reload failed: {error}. A restart may be needed.",
-                        Map.of("plugin", pluginName, "error", errorText(e, senderLocale(sender), useRichFormatting())),
-                        Map.of());
+                        Map.of("plugin", pluginName),
+                        Map.of("error", formattedError(e, senderLocale(sender), useRichFormatting(), englishOnly)));
             } finally {
                 applying.set(false);
             }

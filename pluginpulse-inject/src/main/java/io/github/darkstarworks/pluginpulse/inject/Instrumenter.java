@@ -35,12 +35,45 @@ final class Instrumenter {
         ClassReader reader = new ClassReader(mainClass);
         String pulse = relocatedBaseInternal + "/PluginPulse";
         String updaterDesc = "L" + relocatedBaseInternal + "/Updater;";
+        // Pre-scan so --upgrade never double-instruments methods that already call our hooks.
+        boolean[] existingHooks = new boolean[2]; // [0] = bootstrap in onEnable, [1] = shutdown in onDisable
+        reader.accept(new ClassVisitor(ASM9) {
+            @Override
+            public MethodVisitor visitMethod(int access, String name, String descriptor,
+                                             String signature, String[] exceptions) {
+                if (!"()V".equals(descriptor)) return null;
+                if ("onEnable".equals(name)) {
+                    return new MethodVisitor(ASM9) {
+                        @Override
+                        public void visitMethodInsn(int opcode, String owner, String mName,
+                                                    String mDesc, boolean isInterface) {
+                            if (opcode == INVOKESTATIC && pulse.equals(owner) && "bootstrap".equals(mName)) {
+                                existingHooks[0] = true;
+                            }
+                        }
+                    };
+                }
+                if ("onDisable".equals(name)) {
+                    return new MethodVisitor(ASM9) {
+                        @Override
+                        public void visitMethodInsn(int opcode, String owner, String mName,
+                                                    String mDesc, boolean isInterface) {
+                            if (opcode == INVOKESTATIC && pulse.equals(owner) && "shutdown".equals(mName)) {
+                                existingHooks[1] = true;
+                            }
+                        }
+                    };
+                }
+                return null;
+            }
+        }, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+
         // COMPUTE_MAXS (not FRAMES): we only add branch-free instructions at
         // method boundaries, so existing stack map frames stay valid and we
         // never have to classload Bukkit to recompute them.
         ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
 
-        Visitor visitor = new Visitor(writer, pulse, updaterDesc);
+        Visitor visitor = new Visitor(writer, pulse, updaterDesc, existingHooks[0], existingHooks[1]);
         // AdviceAdapter (a LocalVariablesSorter) requires expanded frames.
         reader.accept(visitor, ClassReader.EXPAND_FRAMES);
         return writer.toByteArray();
@@ -49,15 +82,20 @@ final class Instrumenter {
     private static final class Visitor extends ClassVisitor {
         private final String pulse;
         private final String updaterDesc;
+        private final boolean skipEnableHook;
+        private final boolean skipDisableHook;
         private String owner;
         private String superName;
         private boolean hasEnable;
         private boolean hasDisable;
 
-        Visitor(ClassVisitor cv, String pulse, String updaterDesc) {
+        Visitor(ClassVisitor cv, String pulse, String updaterDesc,
+                boolean skipEnableHook, boolean skipDisableHook) {
             super(ASM9, cv);
             this.pulse = pulse;
             this.updaterDesc = updaterDesc;
+            this.skipEnableHook = skipEnableHook;
+            this.skipDisableHook = skipDisableHook;
         }
 
         @Override
@@ -74,6 +112,7 @@ final class Instrumenter {
             MethodVisitor mv = super.visitMethod(access, name, descriptor, signature, exceptions);
             if ("()V".equals(descriptor) && name.equals("onEnable")) {
                 hasEnable = true;
+                if (skipEnableHook) return mv;
                 return new AdviceAdapter(ASM9, mv, access, name, descriptor) {
                     @Override
                     protected void onMethodExit(int opcode) {
@@ -88,6 +127,7 @@ final class Instrumenter {
             }
             if ("()V".equals(descriptor) && name.equals("onDisable")) {
                 hasDisable = true;
+                if (skipDisableHook) return mv;
                 return new AdviceAdapter(ASM9, mv, access, name, descriptor) {
                     @Override
                     protected void onMethodEnter() {

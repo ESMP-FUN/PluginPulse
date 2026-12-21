@@ -52,6 +52,9 @@ class SourceConfigTest {
     @Test
     void modes() {
         assertNull(SourceConfig.parseMode("off"));
+        assertNull(SourceConfig.parseMode("false"));
+        assertTrue(SourceConfig.isKnownMode("off"));
+        assertTrue(SourceConfig.isKnownMode("false"));
         assertEquals(UpdateMode.CHECK_ONLY, SourceConfig.parseMode("silent"));
         assertEquals(UpdateMode.AUTO_STAGE, SourceConfig.parseMode("auto"));
         assertEquals(UpdateMode.NOTIFY, SourceConfig.parseMode("anything"));

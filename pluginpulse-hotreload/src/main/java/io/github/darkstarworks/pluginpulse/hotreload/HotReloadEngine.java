@@ -88,7 +88,7 @@ public final class HotReloadEngine implements ReloadEngine {
         try {
             loadAndEnable(liveJar, logger);
             logger.info("Hot reload of " + name + " complete.");
-        } catch (Exception loadFailure) {
+        } catch (Exception | LinkageError loadFailure) {
             logger.log(Level.SEVERE, "New version of " + name + " failed to load, rolling back", loadFailure);
             rollback(liveJar, backupJar, name, logger, loadFailure);
         }
@@ -108,15 +108,26 @@ public final class HotReloadEngine implements ReloadEngine {
         if (loaded == null) {
             throw new IllegalStateException("Server returned no plugin instance for " + jar.getFileName());
         }
-        // Paper's runtime loadPlugin already runs onLoad; Spigot's leaves it to the caller.
-        if (!PAPER_LOADER) loaded.onLoad();
-        Bukkit.getPluginManager().enablePlugin(loaded);
-        if (!loaded.isEnabled()) {
-            throw new IllegalStateException(loaded.getName() + " did not enable");
+        try {
+            // Paper's runtime loadPlugin already runs onLoad; Spigot's leaves it to the caller.
+            if (!PAPER_LOADER) loaded.onLoad();
+            Bukkit.getPluginManager().enablePlugin(loaded);
+            if (!loaded.isEnabled()) {
+                throw new IllegalStateException(loaded.getName() + " did not enable");
+            }
+        } catch (Exception | LinkageError failure) {
+            if (loaded instanceof JavaPlugin jp) {
+                try {
+                    PluginUnloader.unload(jp, logger);
+                } catch (Exception | LinkageError unloadFailure) {
+                    failure.addSuppressed(unloadFailure);
+                }
+            }
+            throw failure;
         }
     }
 
-    private void rollback(Path liveJar, Path backupJar, String name, Logger logger, Exception cause) throws Exception {
+    private void rollback(Path liveJar, Path backupJar, String name, Logger logger, Throwable cause) throws Exception {
         if (backupJar == null || !Files.exists(backupJar)) {
             throw new IllegalStateException("New version of " + name
                     + " failed and no backup is available, reinstall manually", cause);
@@ -126,7 +137,7 @@ public final class HotReloadEngine implements ReloadEngine {
         try {
             loadAndEnable(liveJar, logger);
             logger.warning("Rolled " + name + " back to the previous version after a failed hot reload.");
-        } catch (Exception rollbackFailure) {
+        } catch (Exception | LinkageError rollbackFailure) {
             rollbackFailure.addSuppressed(cause);
             throw new IllegalStateException("Rollback of " + name
                     + " ALSO failed: the plugin is not running; restart the server", rollbackFailure);

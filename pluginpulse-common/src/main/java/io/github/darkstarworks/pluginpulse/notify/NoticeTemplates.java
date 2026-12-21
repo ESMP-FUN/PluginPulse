@@ -58,8 +58,8 @@ public final class NoticeTemplates {
     );
 
     private static final Pattern CLICK_BLOCK = Pattern.compile("(?is)<click:[^>]*>.*?</click>");
-    private static final Pattern HOVER_SINGLE = Pattern.compile("(?i)<hover:show_text:'[^']*'>");
-    private static final Pattern HOVER_DOUBLE = Pattern.compile("(?i)<hover:show_text:\"[^\"]*\">");
+    private static final Pattern HOVER_SINGLE = Pattern.compile("(?i)<hover:show_text:'(?:[^'\\\\]|\\\\.)*'>");
+    private static final Pattern HOVER_DOUBLE = Pattern.compile("(?i)<hover:show_text:\"(?:[^\"\\\\]|\\\\.)*\">");
     private static final Pattern MINI_TAG = Pattern.compile(
             "(?i)</?(?:black|dark_blue|dark_green|dark_aqua|dark_red|dark_purple|gold|gray|dark_gray|"
                     + "blue|green|aqua|red|light_purple|yellow|white|bold|b|italic|i|em|underlined|u|"
@@ -178,8 +178,13 @@ public final class NoticeTemplates {
 
     /** Localized player notice for {@code locale}. */
     public String playerNotice(String current, UpdateInfo info, String locale) {
+        return playerNotice(current, info, locale, true);
+    }
+
+    /** Localized player notice for {@code locale}, omitting the download button when {@code allowDownload} is false. */
+    public String playerNotice(String current, UpdateInfo info, String locale, boolean allowDownload) {
         String template = resolveTemplate(KEY_PLAYER, locale, true);
-        boolean canDownload = info.downloadUrl() != null && !info.downloadUrl().isBlank();
+        boolean canDownload = allowDownload && info.downloadUrl() != null && !info.downloadUrl().isBlank();
         if (canDownload && (effectiveDownloadCmd() != null || customDownload)) {
             template += resolveTemplate(KEY_DOWNLOAD, locale, true);
         }
@@ -222,6 +227,10 @@ public final class NoticeTemplates {
     }
 
     public String plainPlayer(String current, UpdateInfo info, String locale) {
+        return plainPlayer(current, info, locale, true);
+    }
+
+    public String plainPlayer(String current, UpdateInfo info, String locale, boolean allowDownload) {
         String page = safeUrl(pageUrl(info));
         String plainPrefix = stripTags(prefix);
         String latest = safePlain(info.version());
@@ -254,7 +263,7 @@ public final class NoticeTemplates {
             }
         }
         String downloadCmd = effectiveDownloadCmd();
-        if (downloadCmd != null && info.downloadUrl() != null && !info.downloadUrl().isBlank()) {
+        if (allowDownload && downloadCmd != null && info.downloadUrl() != null && !info.downloadUrl().isBlank()) {
             if (messageResolver != null) {
                 msg.append(messageResolver.formatPlain(
                         "notices.plain-download-hint",

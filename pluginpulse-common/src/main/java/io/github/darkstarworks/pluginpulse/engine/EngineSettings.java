@@ -25,7 +25,8 @@ public record EngineSettings(
         int backupRetention,
         String serverVersion,
         HttpSupport.SharedClient sharedClient,
-        MessageResolver messages) {
+        MessageResolver messages,
+        String applyCommand) {
 
     public EngineSettings {
         sources = List.copyOf(sources);
@@ -51,7 +52,7 @@ public record EngineSettings(
             String serverVersion) {
         this(pluginName, currentVersion, sources, mode, checkInterval, minimumReleaseAge,
                 permission, commandRoot, track, changelogUrl, userAgentContact, requireHash,
-                backupRetention, serverVersion, null, null);
+                backupRetention, serverVersion, null, null, null);
     }
 
     public EngineSettings(
@@ -72,6 +73,28 @@ public record EngineSettings(
             HttpSupport.SharedClient sharedClient) {
         this(pluginName, currentVersion, sources, mode, checkInterval, minimumReleaseAge,
                 permission, commandRoot, track, changelogUrl, userAgentContact, requireHash,
-                backupRetention, serverVersion, sharedClient, null);
+                backupRetention, serverVersion, sharedClient, null, null);
+    }
+
+    public EngineSettings(
+            String pluginName,
+            String currentVersion,
+            List<UpdateSource> sources,
+            UpdateMode mode,
+            Duration checkInterval,
+            Duration minimumReleaseAge,
+            String permission,
+            String commandRoot,
+            String track,
+            String changelogUrl,
+            String userAgentContact,
+            boolean requireHash,
+            int backupRetention,
+            String serverVersion,
+            HttpSupport.SharedClient sharedClient,
+            MessageResolver messages) {
+        this(pluginName, currentVersion, sources, mode, checkInterval, minimumReleaseAge,
+                permission, commandRoot, track, changelogUrl, userAgentContact, requireHash,
+                backupRetention, serverVersion, sharedClient, messages, null);
     }
 }

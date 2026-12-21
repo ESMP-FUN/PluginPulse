@@ -104,10 +104,23 @@ public final class Injector {
             replaced.put("pluginpulse.yml", PulseYaml.build(options).getBytes(StandardCharsets.UTF_8));
 
             Set<String> written = new HashSet<>();
-            try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(output))) {
-                copyInput(input, out, replaced.keySet(), oldRelocPrefix, insp.signed(), written);
-                for (Path payload : payloads) addCoreClasses(payload, out, written);
-                for (Map.Entry<String, byte[]> e : replaced.entrySet()) put(out, e.getKey(), e.getValue(), written);
+            Path absOutput = output.toAbsolutePath();
+            Path tmpOut = Files.createTempFile(absOutput.getParent(), "pp-inject-", ".tmp");
+            try {
+                try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(tmpOut))) {
+                    copyInput(input, out, replaced.keySet(), oldRelocPrefix, insp.signed(), written);
+                    for (Path payload : payloads) addCoreClasses(payload, out, written);
+                    for (Map.Entry<String, byte[]> e : replaced.entrySet()) put(out, e.getKey(), e.getValue(), written);
+                }
+                try {
+                    Files.move(tmpOut, absOutput,
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                            java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+                } catch (IOException atomicFailed) {
+                    Files.move(tmpOut, absOutput, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
+            } finally {
+                Files.deleteIfExists(tmpOut);
             }
             return new Result(insp.strategy(), baseMain, wrapperOrMain, relocatedPackage, insp.signed(),
                     v != null ? v.main() : null);
@@ -308,8 +321,14 @@ public final class Injector {
     /** Keep only the main manifest section (up to the first blank line) so signed-jar digests don't linger. */
     private static byte[] mainManifestSection(byte[] manifest) {
         String text = new String(manifest, StandardCharsets.UTF_8);
-        int blank = text.indexOf("\r\n\r\n");
-        if (blank < 0) blank = text.indexOf("\n\n");
+        int crlf = text.indexOf("\r\n\r\n");
+        int lf = text.indexOf("\n\n");
+        int blank;
+        if (crlf >= 0 && lf >= 0) {
+            blank = Math.min(crlf, lf);
+        } else {
+            blank = crlf >= 0 ? crlf : lf;
+        }
         String head = blank < 0 ? text : text.substring(0, blank) + "\n";
         return head.getBytes(StandardCharsets.UTF_8);
     }

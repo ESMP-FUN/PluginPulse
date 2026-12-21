@@ -192,9 +192,9 @@ public final class CompanionPlugin extends JavaPlugin implements Listener {
             return;
         }
         Defaults defaults = defaults();
-        for (String name : plugins.getKeys(false)) {
-            ConfigurationSection entry = plugins.getConfigurationSection(name);
-            if (entry == null) {
+        for (Map.Entry<String, Object> raw : plugins.getValues(false).entrySet()) {
+            String name = raw.getKey();
+            if (!(raw.getValue() instanceof ConfigurationSection entry)) {
                 newSkipped.put(name, SkippedReason.of("skipped.malformed", "malformed config entry"));
                 continue;
             }
@@ -393,7 +393,16 @@ public final class CompanionPlugin extends JavaPlugin implements Listener {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (!sender.hasPermission("pluginpulse.admin")) {
+        boolean isAdmin = sender.hasPermission("pluginpulse.admin");
+        boolean canSetup = sender.hasPermission(SetupReminderService.PERMISSION);
+        if (!isAdmin) {
+            if (!canSetup) return List.of();
+            if (args.length <= 1) {
+                return filterPrefix(List.of("setup"), args.length == 0 ? "" : args[0]);
+            }
+            if (args.length == 2 && args[0].equalsIgnoreCase("setup")) {
+                return filterPrefix(List.of("start", "continue"), args[1]);
+            }
             return List.of();
         }
         if (args.length <= 1) {

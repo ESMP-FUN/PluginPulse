@@ -118,10 +118,14 @@
 
   function normalizeHangar(val) {
     const s = val.trim();
-    const m = s.match(/hangar\.papermc\.io\/[^/?#]+\/([^/?#]+)/i);
-    if (m) return m[1];
-    const parts = s.replace(/\/+$/, '').split('/');
-    return parts.length === 2 && parts[1] ? parts[1] : s;
+    const m = s.match(/hangar\.papermc\.io\/([^/?#]+)\/([^/?#]+)/i);
+    if (m) return m[1].toLowerCase() === 'projects' ? m[2] : m[1] + '/' + m[2];
+    const trimmed = s.replace(/^\/+|\/+$/g, '');
+    const parts = trimmed.split('/').filter(Boolean);
+    if (parts.length === 2) {
+      return parts[0].toLowerCase() === 'projects' ? parts[1] : parts[0] + '/' + parts[1];
+    }
+    return s;
   }
 
   function readOptions() {

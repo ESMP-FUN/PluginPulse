@@ -68,7 +68,8 @@ public final class Updater {
         EngineSettings settings = new EngineSettings(plugin.getName(), b.currentVersion, b.sources, b.mode,
                 b.checkInterval, b.minimumReleaseAge, b.permission, b.commandRoot, b.track, b.changelogUrl,
                 b.userAgentContact, b.requireHash, b.backupRetention,
-                b.matchServerVersion ? ServerVersion.detect() : null, b.sharedHttpClient, b.messages);
+                b.matchServerVersion ? ServerVersion.detect() : null, b.sharedHttpClient, b.messages,
+                b.noticeCommands != null ? b.noticeCommands.applyCommand() : null);
         this.engine = new BukkitEngine(settings);
     }
 
@@ -338,7 +339,7 @@ public final class Updater {
 
         @Override
         protected void noticeAvailable(CommandSender sender, UpdateInfo info) {
-            notifier.notifySender(sender, currentVersion(), info);
+            notifier.notifySender(sender, currentVersion(), info, mode().atLeast(UpdateMode.NOTIFY));
         }
 
         @Override

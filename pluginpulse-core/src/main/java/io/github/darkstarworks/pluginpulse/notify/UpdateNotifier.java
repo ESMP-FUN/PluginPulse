@@ -83,7 +83,7 @@ public final class UpdateNotifier {
         int shown = 0;
         boolean truncated = false;
         for (String rawLine : info.changelog().split("\n")) {
-            String line = rawLine.replace("\r", "");
+            String line = NoticeTemplates.safePlain(rawLine);
             if (line.isBlank()) continue;
             if (shown >= MAX_CONSOLE_CHANGELOG_LINES) {
                 truncated = true;
@@ -102,11 +102,16 @@ public final class UpdateNotifier {
 
     /** Player/CommandSender notice with clickable download link (+ optional buttons). */
     public void notifySender(CommandSender sender, String current, UpdateInfo info) {
+        notifySender(sender, current, info, true);
+    }
+
+    /** Player/CommandSender notice, omitting the download button/hint when {@code allowDownload} is false. */
+    public void notifySender(CommandSender sender, String current, UpdateInfo info, boolean allowDownload) {
         String locale = Updater.senderLocale(sender);
         if (ADVENTURE_PRESENT) {
-            AdventureText.send(sender, templates.playerNotice(current, info, locale));
+            AdventureText.send(sender, templates.playerNotice(current, info, locale, allowDownload));
         } else {
-            sender.sendMessage(templates.plainPlayer(current, info, locale));
+            sender.sendMessage(templates.plainPlayer(current, info, locale, allowDownload));
         }
     }
 

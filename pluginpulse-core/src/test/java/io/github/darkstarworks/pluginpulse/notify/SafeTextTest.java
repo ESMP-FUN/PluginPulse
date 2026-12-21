@@ -42,4 +42,25 @@ class SafeTextTest {
         org.junit.jupiter.api.Assertions.assertFalse(rendered.contains("[Download & Install]"), rendered);
         org.junit.jupiter.api.Assertions.assertTrue(rendered.contains("[Ignore]"), rendered);
     }
+
+    @Test
+    void stripTagsHandlesEscapedQuotesInHover() {
+        assertEquals("Click here", NoticeTemplates.stripTags(
+                "<hover:show_text:'it\\'s <green>cool</green>'>Click</hover> "
+                        + "<hover:show_text:\"say \\\"hi\\\" <red>now</red>\">here</hover>"));
+    }
+
+    @Test
+    void downloadButtonAndPlainHintOmittedWhenDisallowed() {
+        NoticeTemplates t = new NoticeTemplates("<gold>[P]</gold>", "/p",
+                java.util.Map.of(), java.util.Map.of());
+        io.github.darkstarworks.pluginpulse.UpdateInfo withDl =
+                new io.github.darkstarworks.pluginpulse.UpdateInfo(
+                        "2.0", "", "https://example.com/p.jar", "p.jar", java.util.Map.of(), 100, true, "https://example.com");
+        String rich = t.playerNotice("1.0", withDl, null, false);
+        String plain = t.plainPlayer("1.0", withDl, null, false);
+        org.junit.jupiter.api.Assertions.assertFalse(rich.contains("[Download & Install]"), rich);
+        org.junit.jupiter.api.Assertions.assertTrue(rich.contains("[Ignore]"), rich);
+        org.junit.jupiter.api.Assertions.assertFalse(plain.contains("update download"), plain);
+    }
 }

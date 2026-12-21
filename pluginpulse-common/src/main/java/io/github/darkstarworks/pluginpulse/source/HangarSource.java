@@ -1,6 +1,7 @@
 package io.github.darkstarworks.pluginpulse.source;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.darkstarworks.pluginpulse.UpdateInfo;
@@ -58,7 +59,8 @@ public final class HangarSource implements UpdateSource {
             String list = ctx.http().get(API + "/projects/" + encodedSlug + "/versions?limit=1&offset=0"
                     + "&channel=Release&platform=" + platform
                     + "&platformVersion=" + URLEncoder.encode(ctx.serverVersion(), StandardCharsets.UTF_8));
-            JsonArray result = JsonParser.parseString(list).getAsJsonObject().getAsJsonArray("result");
+            JsonElement resultEl = JsonParser.parseString(list).getAsJsonObject().get("result");
+            JsonArray result = resultEl != null && resultEl.isJsonArray() ? resultEl.getAsJsonArray() : null;
             if (result != null && !result.isEmpty()) {
                 return parse(result.get(0).getAsJsonObject(), platform, projectSlug, configuredOwner);
             }
@@ -66,7 +68,8 @@ public final class HangarSource implements UpdateSource {
         // Try the newest Release for this platform even if the exact Minecraft version wasn't listed.
         String list = ctx.http().get(API + "/projects/" + encodedSlug + "/versions?limit=1&offset=0"
                 + "&channel=Release&platform=" + platform);
-        JsonArray result = JsonParser.parseString(list).getAsJsonObject().getAsJsonArray("result");
+        JsonElement resultEl = JsonParser.parseString(list).getAsJsonObject().get("result");
+        JsonArray result = resultEl != null && resultEl.isJsonArray() ? resultEl.getAsJsonArray() : null;
         if (result != null && !result.isEmpty()) {
             return parse(result.get(0).getAsJsonObject(), platform, projectSlug, configuredOwner);
         }
@@ -105,8 +108,9 @@ public final class HangarSource implements UpdateSource {
         String fileName = null;
         long size = -1;
         Map<String, String> hashes = Map.of();
-        JsonObject downloads = v.getAsJsonObject("downloads");
-        if (downloads != null && downloads.has(platform)) {
+        JsonElement downloadsEl = v.get("downloads");
+        JsonObject downloads = downloadsEl != null && downloadsEl.isJsonObject() ? downloadsEl.getAsJsonObject() : null;
+        if (downloads != null && downloads.has(platform) && downloads.get(platform).isJsonObject()) {
             JsonObject dl = downloads.getAsJsonObject(platform);
             if (dl.has("downloadUrl") && !dl.get("downloadUrl").isJsonNull()) {
                 downloadUrl = dl.get("downloadUrl").getAsString();
@@ -118,7 +122,8 @@ public final class HangarSource implements UpdateSource {
                     externalPageFallback = ext;
                 }
             }
-            JsonObject fileInfo = dl.getAsJsonObject("fileInfo");
+            JsonElement fileInfoEl = dl.get("fileInfo");
+            JsonObject fileInfo = fileInfoEl != null && fileInfoEl.isJsonObject() ? fileInfoEl.getAsJsonObject() : null;
             if (fileInfo != null) {
                 if (fileInfo.has("name") && !fileInfo.get("name").isJsonNull()) {
                     fileName = fileInfo.get("name").getAsString();

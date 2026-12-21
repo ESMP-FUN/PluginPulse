@@ -433,7 +433,8 @@ public final class VelocityUpdater {
 
         @Override
         protected void noticeAvailable(CommandSource sender, UpdateInfo info) {
-            sendNotice(sender, templates.playerNotice(currentVersion(), info, senderLocale(sender)));
+            sendNotice(sender, templates.playerNotice(
+                    currentVersion(), info, senderLocale(sender), mode().atLeast(UpdateMode.NOTIFY)));
         }
 
         @Override
@@ -443,7 +444,7 @@ public final class VelocityUpdater {
             int shown = 0;
             boolean truncated = false;
             for (String rawLine : info.changelog().split("\n")) {
-                String line = rawLine.replace("\r", "");
+                String line = NoticeTemplates.safePlain(rawLine);
                 if (line.isBlank()) continue;
                 if (shown >= 15) {
                     truncated = true;

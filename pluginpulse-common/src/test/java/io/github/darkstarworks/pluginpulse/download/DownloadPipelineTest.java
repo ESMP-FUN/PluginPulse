@@ -80,6 +80,11 @@ class DownloadPipelineTest {
             ex.sendResponseHeaders(302, -1);
             ex.close();
         });
+        server.createContext("/dl/redirect-bad-location", ex -> {
+            ex.getResponseHeaders().add("Location", "http://bad host/");
+            ex.sendResponseHeaders(302, -1);
+            ex.close();
+        });
         server.createContext("/missing.jar", ex -> {
             ex.sendResponseHeaders(404, -1);
             ex.close();
@@ -236,5 +241,11 @@ class DownloadPipelineTest {
         Path staged = pipeline(true).stageLocal(backup, currentJar);
         assertEquals("MyPlugin-1.0.0.jar", staged.getFileName().toString());
         assertEquals("previous", Files.readString(staged));
+    }
+
+    @Test
+    void malformedRedirectLocationThrowsIOException() {
+        HttpSupport http = new HttpSupport("test/1.0");
+        assertThrows(IOException.class, () -> http.get(baseUrl + "/dl/redirect-bad-location"));
     }
 }

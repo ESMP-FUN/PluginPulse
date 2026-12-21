@@ -90,12 +90,13 @@ public final class PluginPulse {
             if (!SourceConfig.isKnownMode(modeName)) {
                 plugin.getLogger().warning("PluginPulse: unknown mode '" + modeName + "', using 'notify'.");
             }
-            if ("off".equalsIgnoreCase(modeName != null ? modeName.trim() : "")) {
+            UpdateMode mode = SourceConfig.parseMode(modeName);
+            if (mode == null) {
                 return null;
             }
 
             Updater.Builder builder = Updater.builder(plugin)
-                    .mode(parseMode(modeName))
+                    .mode(mode)
                     .checkInterval(Duration.ofHours(Math.max(1L, intervalHours)))
                     .minimumReleaseAge(holdNew ? Duration.ofHours(Math.max(1L, holdHours)) : Duration.ZERO);
 
@@ -190,11 +191,6 @@ public final class PluginPulse {
                     + "module isn't bundled, so updates will wait for a restart instead.");
         }
         return engine;
-    }
-
-    private static UpdateMode parseMode(String name) {
-        UpdateMode mode = SourceConfig.parseMode(name);
-        return mode != null ? mode : UpdateMode.NOTIFY;
     }
 
     private static String trimToNull(String s) {

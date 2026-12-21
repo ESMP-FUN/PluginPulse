@@ -3,7 +3,6 @@ package io.github.darkstarworks.pluginpulse.download;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
@@ -51,7 +50,8 @@ public final class BackupManager {
         if (!Files.isDirectory(backupDir)) return null;
         try (Stream<Path> files = Files.list(backupDir)) {
             return files.filter(p -> p.getFileName().toString().endsWith(".jar.bak"))
-                    .max(Comparator.comparingLong(BackupManager::modified))
+                    .max(Comparator.comparingLong(BackupManager::modified)
+                            .thenComparing(p -> p.getFileName().toString()))
                     .orElse(null);
         }
     }
@@ -60,7 +60,9 @@ public final class BackupManager {
         try (Stream<Path> files = Files.list(backupDir)) {
             List<Path> backups = files
                     .filter(p -> p.getFileName().toString().endsWith(".jar.bak"))
-                    .sorted(Comparator.comparingLong(BackupManager::modified).reversed())
+                    .sorted(Comparator.comparingLong(BackupManager::modified)
+                            .thenComparing(p -> p.getFileName().toString())
+                            .reversed())
                     .toList();
             for (int i = retention; i < backups.size(); i++) {
                 try {

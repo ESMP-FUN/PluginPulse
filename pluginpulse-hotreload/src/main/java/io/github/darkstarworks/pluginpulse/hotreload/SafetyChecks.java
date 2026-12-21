@@ -103,11 +103,20 @@ final class SafetyChecks {
         return deps;
     }
 
+    private static boolean isPaperServer() {
+        try {
+            Class.forName("io.papermc.paper.plugin.manager.PaperPluginManagerImpl");
+            return true;
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
+    }
+
     static boolean isPaperPlugin(Plugin target) {
         if (target.getClass().getClassLoader().getClass().getName().contains("PaperPluginClassLoader")) {
             return true;
         }
-        if (!(target instanceof JavaPlugin jp)) return false;
+        if (!isPaperServer() || !(target instanceof JavaPlugin jp)) return false;
         try {
             Path jar = PluginJarLocator.locate(jp, null);
             try (JarFile jf = new JarFile(jar.toFile())) {

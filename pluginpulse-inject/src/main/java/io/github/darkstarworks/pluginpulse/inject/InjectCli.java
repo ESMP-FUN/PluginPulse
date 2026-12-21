@@ -59,7 +59,7 @@ public final class InjectCli implements Callable<Integer> {
             System.out.println("signed     : " + insp.signed());
             System.out.println("injected   : " + insp.alreadyInjected());
             if (insp.strategy() == Strategy.INSTRUMENT) {
-                System.out.println("note       : final main - the in-browser tool refuses this; the CLI instruments it.");
+                System.out.println("note       : final main - the CLI instruments it in place (the browser tool clears final instead).");
             }
             return 0;
         }

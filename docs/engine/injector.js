@@ -111,9 +111,19 @@
 
   function hasPluginPulse(zip) {
     return Object.keys(zip.files).some((p) =>
-      p.endsWith('/pluginpulse/PluginPulse.class') || p.endsWith('/pluginpulse/velocity/VelocityPulse.class')
-      || p === CORE_INTERNAL + '/PluginPulse.class');
+      p === 'pluginpulse/PluginPulse.class'
+      || p.endsWith('/pluginpulse/PluginPulse.class')
+      || p === 'pluginpulse/velocity/VelocityPulse.class'
+      || p.endsWith('/pluginpulse/velocity/VelocityPulse.class')
+      || p === CORE_INTERNAL + '/PluginPulse.class'
+      || p === CORE_INTERNAL + '/velocity/VelocityPulse.class');
   }
+
+  const YAML_LITERALS = new Set([
+    'true', 'false', 'yes', 'no', 'on', 'off', 'y', 'n',
+    'null', '~', '.nan', '.inf', '+.inf', '-.inf',
+  ]);
+  const YAML_NUMBER = /^[+-]?(?:0[xX][0-9a-fA-F_]+|0[oO][0-7_]+|0[bB][01_]+|[0-9][0-9_]*(?:\.[0-9_]*)?(?:[eE][+-]?[0-9]+)?|\.[0-9_]+(?:[eE][+-]?[0-9]+)?|[0-9]+(?::[0-5]?[0-9])+(?:\.[0-9_]*)?)$/;
 
   function yamlQuote(value) {
     return '"' + String(value)
@@ -127,7 +137,16 @@
 
   function yamlScalar(value) {
     const s = String(value).trim().replace(/[\r\n\t\x00-\x1f\x7f]/g, '');
-    return /^[A-Za-z0-9._/+\-:]+$/.test(s) && !s.endsWith(':') ? s : yamlQuote(s);
+    if (!s
+      || !/^[A-Za-z0-9._/+\-:]+$/.test(s)
+      || s.startsWith('-') || s.startsWith(':')
+      || s.endsWith(':')
+      || s === '---' || s === '...'
+      || YAML_LITERALS.has(s.toLowerCase())
+      || YAML_NUMBER.test(s)) {
+      return yamlQuote(s);
+    }
+    return s;
   }
 
   function buildPulseYaml(o) {
@@ -170,8 +189,14 @@
 
   function mainManifestSection(manifestBytes) {
     const text = dec.decode(manifestBytes);
-    let blank = text.indexOf('\r\n\r\n');
-    if (blank < 0) blank = text.indexOf('\n\n');
+    const crlf = text.indexOf('\r\n\r\n');
+    const lf = text.indexOf('\n\n');
+    let blank;
+    if (crlf >= 0 && lf >= 0) {
+      blank = Math.min(crlf, lf);
+    } else {
+      blank = crlf >= 0 ? crlf : lf;
+    }
     const head = blank < 0 ? text : text.slice(0, blank) + '\n';
     return enc.encode(head);
   }

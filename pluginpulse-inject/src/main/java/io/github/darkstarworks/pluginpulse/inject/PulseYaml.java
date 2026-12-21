@@ -33,13 +33,29 @@ final class PulseYaml {
         return sb.toString();
     }
 
-    /** Quote a scalar only when it contains YAML-significant characters or control characters. */
+    private static final java.util.Set<String> YAML_LITERALS = java.util.Set.of(
+            "true", "false", "yes", "no", "on", "off", "y", "n",
+            "null", "~", ".nan", ".inf", "+.inf", "-.inf");
+
+    private static final java.util.regex.Pattern YAML_NUMBER = java.util.regex.Pattern.compile(
+            "^[+-]?(?:0[xX][0-9a-fA-F_]+|0[oO][0-7_]+|0[bB][01_]+"
+                    + "|[0-9][0-9_]*(?:\\.[0-9_]*)?(?:[eE][+-]?[0-9]+)?"
+                    + "|\\.[0-9_]+(?:[eE][+-]?[0-9]+)?"
+                    + "|[0-9]+(?::[0-5]?[0-9])+(?:\\.[0-9_]*)?)$");
+
+    /** Quote a scalar when it could be misinterpreted by SnakeYAML (YAML 1.1) or contains special/control chars. */
     static String yamlScalar(String raw) {
         String s = stripControls(raw.trim());
-        if (s.matches("[A-Za-z0-9._/+\\-:]+") && !s.endsWith(":")) {
-            return s;
+        if (s.isEmpty()
+                || !s.matches("[A-Za-z0-9._/+\\-:]+")
+                || s.startsWith("-") || s.startsWith(":")
+                || s.endsWith(":")
+                || "---".equals(s) || "...".equals(s)
+                || YAML_LITERALS.contains(s.toLowerCase(java.util.Locale.ROOT))
+                || YAML_NUMBER.matcher(s).matches()) {
+            return yamlQuote(s);
         }
-        return yamlQuote(s);
+        return s;
     }
 
     static String yamlQuote(String raw) {

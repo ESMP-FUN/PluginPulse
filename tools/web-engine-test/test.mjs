@@ -166,6 +166,37 @@ async function main() {
   ok(!escYml.includes('\ninjected: true') && escYml.includes('\\"\\ninjected: true'),
     'buildPulseYaml escapes quotes and newlines');
 
+  // YAML 1.1 literals and numbers are quoted so SnakeYAML keeps them as strings.
+  const y11 = PPI.buildPulseYaml({ modrinth: 'no', mode: 'off', track: '1.20' });
+  ok(y11.includes('mode: "off"'), 'buildPulseYaml quotes mode: "off"');
+  ok(y11.includes('track: "1.20"'), 'buildPulseYaml quotes track: "1.20"');
+  ok(y11.includes('modrinth: "no"'), 'buildPulseYaml quotes modrinth: "no"');
+
+  // Default-package main class detection and upgrade.
+  const rootZip = new JSZip();
+  rootZip.file('plugin.yml', 'name: Root\nversion: "1.0"\nmain: RootPlugin\n');
+  rootZip.file('RootPlugin.class', wrapperTemplate);
+  const rootFirst = await PPI.injectJar(await rootZip.generateAsync({ type: 'uint8array' }), opts, assets);
+  const rootInfo = await PPI.inspectJar(rootFirst);
+  ok(rootInfo.alreadyInjected === true, 'default-package RootPlugin detected as alreadyInjected');
+  const rootSecond = await PPI.injectJar(rootFirst, { ...opts, upgrade: true }, assets);
+  const rootSecondDesc = await (await JSZip.loadAsync(rootSecond)).file('plugin.yml').async('string');
+  ok(rootSecondDesc.includes('main: RootPlugin__Pulse') && !rootSecondDesc.includes('__Pulse__Pulse'),
+    'default-package RootPlugin upgrades cleanly without double-wrap');
+
+  // Signed jar with mixed line endings trims MANIFEST.MF at the earliest blank line.
+  const sigZip = new JSZip();
+  sigZip.file('plugin.yml', 'name: Sig\nversion: "1.0"\nmain: com.example.sig.SigPlugin\n');
+  sigZip.file('META-INF/MANIFEST.MF', 'Manifest-Version: 1.0\n\nName: Foo.class\r\n\r\nSHA-256-Digest: xyz=\r\n');
+  sigZip.file('META-INF/TEST.SF', 'Signature-Version: 1.0\n');
+  sigZip.file('META-INF/TEST.RSA', new Uint8Array([1, 2, 3]));
+  const sigOut = await PPI.injectJar(await sigZip.generateAsync({ type: 'uint8array' }), opts, assets);
+  const sigRes = await JSZip.loadAsync(sigOut);
+  const sigManifest = await sigRes.file('META-INF/MANIFEST.MF').async('string');
+  ok(!sigRes.file('META-INF/TEST.SF') && !sigRes.file('META-INF/TEST.RSA'), 'signature files stripped');
+  ok(sigManifest.includes('Manifest-Version: 1.0') && !sigManifest.includes('Name: Foo.class'),
+    'mixed-line-ending MANIFEST.MF trimmed at earliest blank line');
+
   await velocityCases(assets);
 
   console.log(failures === 0 ? '\nALL PASSED' : '\n' + failures + ' FAILED');
