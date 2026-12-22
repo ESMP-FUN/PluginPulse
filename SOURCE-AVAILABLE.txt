@@ -1,6 +1,6 @@
 PluginPulse - Source Availability
 
-This plugin is source-available, not open-source.
+This plugin is licensed MIT.
 
 The complete source code is available at:
 
